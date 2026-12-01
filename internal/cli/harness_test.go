@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"flag"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,6 +25,8 @@ type harness struct {
 	dir    string
 	env    map[string]string
 	opened []string
+	// exec, when set, stands in for the programs the CLI runs.
+	exec func(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, name string, args ...string) error
 }
 
 // result is what one run printed and how it ended.
@@ -71,6 +74,14 @@ func (h *harness) runIn(stdin string, args ...string) result {
 		In: strings.NewReader(stdin), Out: &out, Err: &errOut, Version: "test",
 		Getenv:      func(key string) string { return h.env[key] },
 		OpenBrowser: func(url string) error { h.opened = append(h.opened, url); return nil },
+		Exec:        h.exec,
+	}
+	if env.Exec == nil {
+		// No test runs a real program.
+		env.Exec = func(_ context.Context, _ io.Reader, _, _ io.Writer, name string, _ ...string) error {
+			h.t.Errorf("%s was run without the test expecting it", name)
+			return nil
+		}
 	}
 	code := cli.Run(context.Background(), env, args)
 	return result{stdout: out.String(), stderr: errOut.String(), code: code}

@@ -28,7 +28,7 @@ func buildVersion() string {
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := cli.Run(ctx, cli.OSEnv(buildVersion()), os.Args[1:])
+	code := cli.Run(ctx, cli.OSEnv(buildVersion()), cli.HelperArgs(os.Args[0], os.Args[1:]))
 	stop()
 	os.Exit(code)
 }

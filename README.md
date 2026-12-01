@@ -78,7 +78,7 @@ export RSO_TENANT=<id>         # for a script
 | `rso app` | `deploy` a container image as an app (create it or roll out a new revision), `list`, `get`, `logs`, `delete` |
 | `rso instance` | Virtual machines: `create` from a template, `list`, `get`, `start`, `stop`, `reboot`, `delete`; `templates` |
 | `rso postgres` | PostgreSQL clusters, their `database`s and `backup`s: `enable`, `schedule`, `now`, `restore` into a new cluster |
-| `rso registry` | Container registries and short-lived `credentials` for them |
+| `rso registry` | Container registries; `login` signs Docker in with a short-lived credential, `credentials` prints one |
 | `rso volume` | Volumes apps keep their data on |
 | `rso ssh-key` | The SSH public keys put on new instances |
 | `rso service` | Name something outside the app platform, such as an instance, so ingress can reach it |
@@ -121,6 +121,94 @@ credential that lasts minutes. `rso` has to be on the `PATH` wherever
 kubectl runs. Credentials are kept in a private cache until a minute before
 they expire; set `RSO_NO_CACHE` to switch that off.
 
+## Container registries
+
+A registry has no permanent password. Whoever is signed in, a person after
+`rso login` or a service account, asks the platform for a credential that
+expires on its own. `rso registry list` shows the tenant's registries and the
+address of each. There are two ways to use them with Docker.
+
+### Sign in for a while
+
+```console
+$ rso registry login images
+Login Succeeded
+Registry:  images.registry.example.com
+Username:  robot-1
+Access:    push
+Expires:   2026-01-02 04:04
+$ docker push images.registry.example.com/web:1.0
+```
+
+The password goes to `docker login` on standard input: it is never on a
+command line and never printed. The sign-in lasts an hour unless `--ttl` says
+otherwise (5m to 12h); when it has expired, run the command again.
+`--access pull` asks for a credential that can only download, and
+`--tool podman` signs Podman in instead.
+
+For a tool that is neither, `rso registry login images --print -o json`
+prints the credential and signs nothing in. That prints a secret: keep it out
+of logs.
+
+### Let Docker ask by itself
+
+With the credential helper, Docker runs `rso` whenever it needs to sign in to
+one of the tenant's registries, and nobody runs `login` at all. Docker looks
+for a program called `docker-credential-rso` on the `PATH`; `rso` is that
+program when it is run under that name, so a link is enough:
+
+```sh
+ln -s "$(command -v rso)" /usr/local/bin/docker-credential-rso
+```
+
+Where links are awkward, a two-line script with that name does the same:
+
+```sh
+#!/bin/sh
+exec rso docker-credential "$@"
+```
+
+Then name the helper for the registry's address in `~/.docker/config.json`:
+
+```json
+{
+  "credHelpers": {
+    "images.registry.example.com": "rso"
+  }
+}
+```
+
+Use `credHelpers` with the addresses of your registries, not `credsStore`:
+the helper only knows the registries of the tenant in use and answers "not
+found" for anything else.
+
+The helper finds the registry by its address among the tenant's registries
+and issues a credential for an hour. It is kept in a private cache (a file
+only you can read) until five minutes before it expires, so a build with many
+pushes asks the platform once. `docker logout <address>` forgets it;
+`RSO_NO_CACHE` switches the cache off. The helper asks for push access; set
+`RSO_REGISTRY_ACCESS=pull` where downloading is all that is needed or
+allowed.
+
+### In CI
+
+Both ways work with a service account in place of a person. Set the
+variables and nothing is saved on the runner:
+
+```sh
+export RSO_SERVICE_ACCOUNT_NAME=ci-deployer
+export RSO_SERVICE_ACCOUNT_SECRET=...   # from the CI system's secret store
+export RSO_TENANT=<id>
+
+rso registry login images --ttl 15m
+docker build -t images.registry.example.com/web:1.0 .
+docker push images.registry.example.com/web:1.0
+```
+
+With the credential helper installed on the runner the `login` line goes
+away; the same three variables have to be set wherever `docker` runs. The
+service account needs access to the registry (see `rso access --help`).
+
 ## Output and exit codes
 
 `-o table` (the default) is for people; `-o json` and `-o yaml` are for
@@ -150,7 +238,8 @@ standard error, so a pipe gets only the result.
 | `RSO_API_URL` | API endpoint (default `https://gateway.cloud.rso.dev/graphql`) |
 | `RSO_TOKEN_URL`, `RSO_DEVICE_URL`, `RSO_CLIENT_ID` | Where and as which client to sign in. Unset, they are read from the configuration document the API endpoint publishes, then from built-in defaults |
 | `RSO_CONFIG_DIR` | Where the sign-in and the chosen tenant are kept (default: `rso` under your configuration directory) |
-| `RSO_CACHE_DIR`, `RSO_NO_CACHE` | The Kubernetes credential cache |
+| `RSO_CACHE_DIR`, `RSO_NO_CACHE` | The cache of Kubernetes and registry credentials |
+| `RSO_REGISTRY_ACCESS` | What the Docker credential helper asks for: `push` (the default) or `pull` |
 
 The saved sign-in is in `credentials.json` in the configuration directory,
 readable by you only.

@@ -73,7 +73,10 @@ so they are safe to hand to a build:
 
   rso registry credentials images --push -o json
 
-Read-only by default; --push allows uploading images.`,
+Read-only by default; --push allows uploading images.
+
+This prints a secret. To sign Docker in without printing anything, use
+"rso registry login".`,
 		Args: cobra.ExactArgs(1),
 		RunE: a.sdk(func(cmd *cobra.Command, client *platform.Client, args []string) error {
 			c, err := client.IssueRegistryCredentials(cmd.Context(), args[0], push, ttl)
@@ -88,6 +91,7 @@ Read-only by default; --push allows uploading images.`,
 	credentials.Flags().BoolVar(&push, "push", false, "allow uploading images, not only downloading")
 	credentials.Flags().DurationVar(&ttl, "ttl", 0, "how long the sign-in lasts (default: the platform's)")
 	cmd.AddCommand(credentials)
+	cmd.AddCommand(a.registryLoginCommand())
 
 	cmd.AddCommand(a.deleteCommand("delete <registry>", "Delete a container registry and its images",
 		"Delete registry %s and every image in it?", "Deleted registry %s.",

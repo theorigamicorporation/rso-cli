@@ -8,6 +8,12 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `rso registry login <registry>` signs Docker (or Podman, `--tool`) in with
+  a short-lived credential handed over on standard input; `--access`,
+  `--ttl`, and `--print` for other tools.
+- A Docker credential helper: installed as `docker-credential-rso`, `rso`
+  issues registry credentials when Docker asks, and keeps them in a private
+  cache until shortly before they expire.
 - Preview: `rso expose` publishes a hostname to an address in the tenant's
   network; `rso exposure` (list, get, remove).
 - `rso expose --insecure-skip-verify` for https targets; `rso exposure get`

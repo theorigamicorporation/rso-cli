@@ -1,0 +1,4 @@
+Registry:  images.registry.example.com
+Username:  robot-1
+Access:    push
+Expires:   2026-01-02 04:04

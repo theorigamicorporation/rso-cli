@@ -31,6 +31,9 @@ type Env struct {
 	Version string
 	// OpenBrowser opens a URL for the person signing in; nil skips it.
 	OpenBrowser func(url string) error
+	// Exec runs another program, such as "docker login"; nil runs it for
+	// real.
+	Exec func(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, name string, args ...string) error
 }
 
 // OSEnv is the environment of a real run.
@@ -92,7 +95,7 @@ RSO_ACCESS_TOKEN) and RSO_TENANT instead.`,
 		a.serviceCommand(), a.ingressCommand(), a.middlewareCommand(), a.dnsCommand(),
 		a.exposeCommand(), a.exposureCommand(), a.domainCommand(),
 		a.serviceAccountCommand(), a.accessCommand(),
-		a.quotaCommand(), a.aiCommand(), a.versionCommand(),
+		a.quotaCommand(), a.aiCommand(), a.versionCommand(), a.dockerCredentialCommand(),
 	)
 	strictGroups(root)
 	return root
