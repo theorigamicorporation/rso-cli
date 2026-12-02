@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-02
+
 ### Added
 
 - `rso tenant create <name>` creates a tenant (`--region`); `--wait` waits
@@ -20,7 +22,12 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
-- Needs SDK 0.5.0 and a platform that offers tenant status and deletion.
+- Needs SDK 0.5.1 and a platform that offers tenant status and deletion.
+
+### Fixed
+
+- `rso tenant delete` waits for a deletion that takes longer than one
+  request instead of reporting a failure.
 
 ## 0.2.0 - 2026-12-01
 
