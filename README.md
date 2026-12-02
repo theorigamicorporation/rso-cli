@@ -74,10 +74,13 @@ $ rso tenant status 00000001-0000-4000-8000-000000000001
 $ rso tenant delete 00000001-0000-4000-8000-000000000001 --confirm initech
 ```
 
-- **`create`** makes you the tenant's administrator. Names are not unique;
-  the id is what identifies a tenant. The tenant is set up in the background:
-  `--wait` waits until it can be used (`--timeout`, ten minutes by default)
-  and fails with the reason when the setup failed.
+- **`create`** makes you the tenant's administrator. An account may have
+  created only so many tenants at a time; at the limit the platform refuses
+  with a quota error that says the limit and how many you have (exit 7).
+  Names are not unique; the id is what identifies a tenant. The tenant is
+  set up in the background: `--wait` waits until it can be used
+  (`--timeout`, ten minutes by default) and fails with the reason when the
+  setup failed.
 - **The tenant in use changes only when asked.** The new tenant becomes the
   one in use when you had chosen none and it is the only one you belong to,
   as after `rso login`, or with `--use`. Otherwise the command prints the
