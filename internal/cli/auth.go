@@ -202,7 +202,8 @@ func tenantNames(tenants []platform.TenantMembership) []string {
 }
 
 func (a *app) tenantCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "tenant", Short: "Choose the tenant commands act in"}
+	cmd := &cobra.Command{Use: "tenant", Aliases: []string{"tenants"}, Short: "Tenants: choose the one commands act in, create and delete them"}
+	cmd.AddCommand(a.tenantCreateCommand(), a.tenantStatusCommand(), a.tenantDeleteCommand())
 	cmd.AddCommand(
 		&cobra.Command{
 			Use:   "list",

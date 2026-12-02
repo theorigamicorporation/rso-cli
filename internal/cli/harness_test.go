@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/theorigamicorporation/rso-cli/internal/cli"
 	"github.com/theorigamicorporation/rso-cli/internal/config"
@@ -75,6 +76,8 @@ func (h *harness) runIn(stdin string, args ...string) result {
 		Getenv:      func(key string) string { return h.env[key] },
 		OpenBrowser: func(url string) error { h.opened = append(h.opened, url); return nil },
 		Exec:        h.exec,
+		// Nothing a test waits for takes real time.
+		PollInterval: time.Millisecond,
 	}
 	if env.Exec == nil {
 		// No test runs a real program.

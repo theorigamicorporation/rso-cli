@@ -1,0 +1,3 @@
+KIND       COUNT  NAMES             MESSAGE
+INSTANCES  2      build-1, build-2  2 instances
+BUCKETS    -      -                 the buckets could not be counted

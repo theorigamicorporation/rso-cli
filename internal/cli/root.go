@@ -34,6 +34,9 @@ type Env struct {
 	// Exec runs another program, such as "docker login"; nil runs it for
 	// real.
 	Exec func(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, name string, args ...string) error
+	// PollInterval is how often a command that waits asks again; zero
+	// leaves it to the SDK.
+	PollInterval time.Duration
 }
 
 // OSEnv is the environment of a real run.

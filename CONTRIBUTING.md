@@ -51,7 +51,7 @@ go env -w GOPRIVATE=github.com/theorigamicorporation
 
 - Tests run the real command tree against `internal/fakerso`; nothing talks
   to the platform. The fake keeps state for queues, topics, subscriptions,
-  scheduled jobs and apps, and answers the rest from fixtures a test can replace with
+  scheduled jobs, apps and tenants, and answers the rest from fixtures a test can replace with
   `Fixed`, `Handle` and `Fail`.
 - What a command prints for people is pinned by golden files in
   `internal/cli/testdata`. After an intended change run `just golden` and read
@@ -77,5 +77,6 @@ go env -w GOPRIVATE=github.com/theorigamicorporation
 
 Rules the commands follow: results on standard output and remarks on standard
 error; secrets from the environment or standard input, never from a flag;
-anything that deletes asks first and takes `--yes`; no command takes a
+anything that deletes asks first and takes `--yes` (deleting a tenant takes
+its name with `--confirm` instead); no command takes a
 platform cluster from the user.

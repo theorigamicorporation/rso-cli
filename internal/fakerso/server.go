@@ -1,8 +1,8 @@
 // Package fakerso is an in-memory stand-in for the RSO cloud API, for tests:
 // the identity provider's token and device endpoints, the GraphQL endpoint
 // and the REST data routes. It keeps real state for queues, topics,
-// subscriptions and scheduled jobs, and answers the rest from fixtures a
-// test can replace.
+// subscriptions, scheduled jobs and tenants, and answers the rest from
+// fixtures a test can replace.
 package fakerso
 
 import (
@@ -44,6 +44,8 @@ type Handler func(variables map[string]any) (any, *Error)
 type Error struct {
 	Message string
 	Code    string
+	// Extensions are sent next to the code, for errors that carry details.
+	Extensions map[string]any
 }
 
 // Server is the fake API.
@@ -71,6 +73,16 @@ type Server struct {
 	subs     []map[string]any
 	jobs     map[string]map[string]any
 	apps     map[string]map[string]any
+
+	tenants []*tenant
+	// TenantSetupPolls is how many status questions a new tenant answers
+	// with SETTING_UP before its setup ends.
+	TenantSetupPolls int
+	// TenantSetupFailure, when set, is what the setup of a new tenant fails
+	// with instead of becoming ready.
+	TenantSetupFailure string
+	// TenantDeletionOff makes the platform one that does not delete tenants.
+	TenantDeletionOff bool
 }
 
 // New starts a fake API. Close it when the test is done.
@@ -93,6 +105,7 @@ func New() *Server {
 	mux.HandleFunc("/ai/v1/chat/completions", s.chat)
 	s.Server = httptest.NewServer(mux)
 	s.defaults()
+	s.tenancy()
 	return s
 }
 
@@ -185,12 +198,14 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 			refuse("invalid_grant", "unknown service account or wrong secret")
 			return
 		}
+		s.issued()
 		writeJSON(w, http.StatusOK, map[string]any{"access_token": AccessToken, "expires_in": 600})
 	case "refresh_token":
 		if r.Form.Get("refresh_token") != RefreshToken {
 			refuse("invalid_grant", "the refresh token is no longer valid")
 			return
 		}
+		s.issued()
 		writeJSON(w, http.StatusOK, map[string]any{"access_token": RefreshedToken, "refresh_token": RefreshToken, "expires_in": 600})
 	case "urn:ietf:params:oauth:grant-type:device_code":
 		if confidential {
@@ -209,6 +224,7 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 			refuse("authorization_pending", "")
 			return
 		}
+		s.issued()
 		writeJSON(w, http.StatusOK, map[string]any{"access_token": AccessToken, "refresh_token": RefreshToken, "expires_in": 600})
 	default:
 		refuse("unsupported_grant_type", "")
@@ -266,7 +282,11 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 	}
 	value, failure := handler(request.Variables)
 	if failure != nil {
-		fail(http.StatusOK, failure.Code, failure.Message)
+		extensions := map[string]any{"code": failure.Code}
+		for key, detail := range failure.Extensions {
+			extensions[key] = detail
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"errors": []map[string]any{{"message": failure.Message, "extensions": extensions}}})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{field: value}})

@@ -6,6 +6,22 @@ All notable changes are listed here. The format follows
 
 ## Unreleased
 
+### Added
+
+- `rso tenant create <name>` creates a tenant (`--region`); `--wait` waits
+  until it is set up, `--use` makes it the tenant in use. Without `--use` the
+  tenant in use changes only when none was chosen and the new tenant is the
+  only one, as after `rso login`.
+- `rso tenant status [<tenant>]` shows how far a tenant's setup is and
+  whether the sign-in in use can act in it; `--wait` waits for the setup.
+- `rso tenant delete <tenant> --confirm <name>` deletes a tenant that holds
+  nothing any more and lists what is in the way otherwise; `--dry-run` lists
+  it without deleting.
+
+### Changed
+
+- Needs SDK 0.5.0 and a platform that offers tenant status and deletion.
+
 ## 0.2.0 - 2026-12-01
 
 ### Added

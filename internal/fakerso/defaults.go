@@ -18,12 +18,14 @@ func notFound(what, name string) *Error {
 
 // defaults registers the answers of a small, working tenant.
 func (s *Server) defaults() {
-	s.Fixed("myUser", map[string]any{
-		"id": "u-1", "username": "ada", "name": "Ada Example", "email": "ada@example.com", "platformRoles": []string{},
-		"tenants": []map[string]any{
-			{"id": TenantA, "name": "acme", "region": "REGION_ONE", "myRoles": []string{"ADMIN"}},
-			{"id": TenantB, "name": "globex", "region": "REGION_TWO", "myRoles": []string{"VIEWER"}},
-		},
+	// The tenants of the account are state: see tenancy.
+	s.Handle("myUser", func(map[string]any) (any, *Error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return map[string]any{
+			"id": "u-1", "username": "ada", "name": "Ada Example", "email": "ada@example.com", "platformRoles": []string{},
+			"tenants": s.memberships(),
+		}, nil
 	})
 	s.Fixed("quota", []map[string]any{
 		{"name": "vcpu", "used": 4, "limit": 16},

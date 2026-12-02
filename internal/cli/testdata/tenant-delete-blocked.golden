@@ -1,0 +1,5 @@
+Tenant globex (22222222-2222-4222-8222-222222222222) was not deleted. It still holds:
+  INSTANCES  2  build-1, build-2
+  BUCKETS    ?  the buckets could not be counted
+Delete these first, then run the command again.
+rso: Tenant globex still holds resources

@@ -63,10 +63,47 @@ rso queue list --tenant <id>   # for one command
 export RSO_TENANT=<id>         # for a script
 ```
 
+### Creating and deleting tenants
+
+```console
+$ rso tenant create initech --region EU_WEST_1 --wait
+ID:      00000001-0000-4000-8000-000000000001
+Name:    initech
+Region:  EU_WEST_1
+$ rso tenant status 00000001-0000-4000-8000-000000000001
+$ rso tenant delete 00000001-0000-4000-8000-000000000001 --confirm initech
+```
+
+- **`create`** makes you the tenant's administrator. Names are not unique;
+  the id is what identifies a tenant. The tenant is set up in the background:
+  `--wait` waits until it can be used (`--timeout`, ten minutes by default)
+  and fails with the reason when the setup failed.
+- **The tenant in use changes only when asked.** The new tenant becomes the
+  one in use when you had chosen none and it is the only one you belong to,
+  as after `rso login`, or with `--use`. Otherwise the command prints the
+  `rso tenant use <id>` to run.
+- **A sign-in knows the tenants it was issued for.** An access token lists
+  the tenants its bearer belonged to when it was issued. `create` renews a
+  saved sign-in or a service account's token, after which `rso tenant list`
+  shows the new tenant. A token from `RSO_ACCESS_TOKEN` cannot be renewed:
+  get a new one before acting in the tenant.
+- **`status [<tenant>]`** shows the state (`READY`, `SETTING_UP`, `FAILED`,
+  `NOT_SET_UP`), the parts of the setup and whether the sign-in in use can
+  act in the tenant; without an argument, of the tenant in use.
+- **`delete <tenant> --confirm <name>`** deletes a tenant that holds nothing
+  any more, by id or name; a name shared by several of your tenants is
+  refused. It cannot be undone, so the name has to be repeated (on a terminal
+  the command asks for it). While the tenant still holds anything that costs
+  money or keeps data, nothing is deleted: the command lists what is in the
+  way and exits with code 6, and `--dry-run` lists it without trying. A
+  platform can have deletion switched off (code 8). A deletion that stopped
+  half way is finished by running the command again.
+
 ## Commands
 
 | Group | What it does |
 |---|---|
+| `rso tenant` | `list` the tenants you belong to, `use` one, `create` one, its setup `status`, `delete` |
 | `rso queue` | Create, list, delete and purge queues; `publish` and `receive` messages; `info`; AMQP `credential`s |
 | `rso topic` | Topics, `publish`, `subscribe` a queue with a routing key filter, `subscriptions`, `unsubscribe` |
 | `rso webhook` | Deliver a topic's or a queue's messages to an https URL, at least once; `disable`, `enable`, `resume` |
@@ -100,7 +137,8 @@ export RSO_TENANT=<id>         # for a script
   as they are handed out. Where a message must survive a crashed consumer,
   consume over AMQP or deliver with a webhook.
 - **Deleting asks first.** On a terminal you are asked; in a script pass
-  `--yes`, otherwise the command refuses instead of guessing.
+  `--yes`, otherwise the command refuses instead of guessing. Deleting a
+  tenant takes its name instead: `--confirm <name>`.
 - **Secrets are shown once.** `queue credential create`,
   `bucket key create` and `service-account create` print the secret when it
   is made; it cannot be read again.
@@ -223,7 +261,7 @@ standard error, so a pipe gets only the result.
 | 3 | Not signed in, or the session expired |
 | 4 | The object does not exist |
 | 5 | Not allowed |
-| 6 | It already exists |
+| 6 | It already exists, or it still holds something |
 | 7 | A quota is used up |
 | 8 | The feature is not available, or the platform is not ready |
 
