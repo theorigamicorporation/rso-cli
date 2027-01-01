@@ -1,0 +1,7 @@
+Name:         media
+Versioning:   enabled
+Object lock:  yes, new objects are locked for 14 days
+Public read:  no
+Public URL:   -
+Lifecycle:    logs/: delete objects after 30 days, drop unfinished uploads after 7 days
+CORS:         GET,PUT from https://app.example.com

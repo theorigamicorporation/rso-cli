@@ -1,4 +1,4 @@
-NAME     S3 BUCKET          OBJECTS  SIZE     CREATED
-media    t0a1b2c3d-media    1200     5.0 GiB  2026-01-02 03:04
-uploads  t0a1b2c3d-uploads  0        0 B      2026-01-02 03:04
-backups  t0a1b2c3d-backups  1200     5.0 GiB  2026-01-02 03:04
+NAME     S3 BUCKET          OBJECTS  SIZE     CREATED           KEPT BY
+media    t0a1b2c3d-media    1200     5.0 GiB  2026-01-02 03:04  -
+uploads  t0a1b2c3d-uploads  unknown  unknown  2026-01-02 03:04  -
+backups  t0a1b2c3d-backups  1200     5.0 GiB  2026-01-02 03:04  platform (postgres-backups)
