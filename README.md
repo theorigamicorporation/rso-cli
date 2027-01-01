@@ -1,9 +1,9 @@
 # rso
 
 The command line tool for the [RSO cloud](https://console.cloud.rso.dev):
-apps, instances, PostgreSQL, object storage, registries, Kubernetes clusters,
-queues and topics, scheduled jobs, ingress, DNS and access, from a terminal
-or a script.
+apps, workers, instances, PostgreSQL, caches, object storage, registries,
+Kubernetes clusters, queues and topics, scheduled jobs, ingress, DNS,
+marketplace apps, alerts and access, from a terminal or a script.
 
 ```console
 $ rso login
@@ -113,24 +113,28 @@ $ rso tenant delete 00000001-0000-4000-8000-000000000001 --confirm initech
 | `rso schedule` | Publish a fixed message on a cron schedule; `run` it now |
 | `rso events types` | The platform events a tenant can subscribe to, and their topic |
 | `rso job` | Containers on a cron schedule: `create`, `update`, `run`, `runs`, `logs`, `suspend`, `resume` |
-| `rso bucket` | Object storage buckets, S3 access `key`s, and `notification`s into a queue or topic |
-| `rso kubernetes` | List clusters, print a `kubeconfig`, and the `token` helper kubectl runs |
-| `rso app` | `deploy` a container image as an app (create it or roll out a new revision), `list`, `get`, `logs`, `delete` |
-| `rso instance` | Virtual machines: `create` from a template, `list`, `get`, `start`, `stop`, `reboot`, `delete`; `templates` |
-| `rso postgres` | PostgreSQL clusters, their `database`s and `backup`s: `enable`, `schedule`, `now`, `restore` into a new cluster |
+| `rso bucket` | Object storage buckets: `create`, `settings` and `update` (versioning, public read, retention, lifecycle and CORS rules), S3 access `key`s for all or some buckets, `access` without a key for apps, workers and jobs, `notification`s into a queue or topic |
+| `rso kubernetes` | Clusters: `create`, `upgrade`, `delete`, `options`, their `pool`s (`add`, `scale`, `autoscale`, `remove`); print a `kubeconfig`, and the `token` helper kubectl runs |
+| `rso app` | `deploy` a container image as an app, public or private (create it or roll out a new revision), `list`, `get`, `logs`, `revisions`, `rollback`, `traffic`, `delete` |
+| `rso worker` | Containers that run all the time and serve no requests: `create`, `update`, `list`, `get`, `logs`, `pause`, `resume`, `restart`, `delete` |
+| `rso instance` | Virtual machines: `create` from a template or an image, `list`, `get`, `start`, `stop`, `reboot`, `delete`; `templates`, `image`s, `disk`s, `snapshot`s, `backup-schedule`s and the `firewall` |
+| `rso postgres` | PostgreSQL clusters, the `versions` on offer, their `database`s, connection `pooler`s and `backup`s: `enable`, `schedule`, `now`, `restore` into a new cluster |
+| `rso cache` | In-memory caches that speak the Redis protocol: `create`, `list`, `get`, `update`, `restart`, `rotate-password`, `delete`, `options` |
 | `rso registry` | Container registries; `login` signs Docker in with a short-lived credential, `credentials` prints one |
 | `rso volume` | Volumes apps keep their data on |
 | `rso ssh-key` | The SSH public keys put on new instances |
 | `rso service` | Name something outside the app platform, such as an instance, so ingress can reach it |
 | `rso ingress` | Publish a service under a hostname, with a certificate |
-| `rso middleware` | Basic auth, redirects and path prefix stripping for ingress routes |
+| `rso middleware` | Basic auth, redirects, path prefix stripping, IP allow lists, rate limits, headers (with CORS) and compression for ingress routes |
 | `rso dns` | `zones` offered to the tenant and the `record`s in them; `zone` hosts a domain of your own (preview) |
 | `rso expose` | Publish a hostname and send its traffic to an address in the tenant's network (preview); `rso exposure` lists, shows and removes them |
 | `rso domain` | Prove a domain is yours with a TXT record, to publish hostnames under it (preview) |
+| `rso marketplace` | Ready-made `apps`: `install`, `list`, `get`, change the `plan`, attach a `domain`, `terminate`, `restore` |
+| `rso alert` | Rules that watch a metric of a resource: `create`, `list`, `get`, `update`, `enable`, `disable`, `delete`; the `channel`s they are announced on |
 | `rso service-account` | Accounts for automation: `create`, `rotate`, `enable`, `disable`, `delete` |
 | `rso access` | Who may do what: `list`, `get`, `grant`, `revoke`, `scope` to some objects only, `roles` |
-| `rso quota` | What the tenant uses against its limits |
-| `rso ai` | List `models` and `chat` with one |
+| `rso quota` | What the tenant uses against its limits; `request` another limit, `requests`, `withdraw` |
+| `rso ai` | List `models` and `chat` with one; API `key`s and token `limit`s per model |
 
 `rso <group> --help` has the details of each.
 
@@ -142,11 +146,64 @@ $ rso tenant delete 00000001-0000-4000-8000-000000000001 --confirm initech
 - **Deleting asks first.** On a terminal you are asked; in a script pass
   `--yes`, otherwise the command refuses instead of guessing. Deleting a
   tenant takes its name instead: `--confirm <name>`.
+  So does what loses data in another way: returning an instance to a
+  snapshot, restarting a cache that does not keep its data, or a lifecycle
+  rule that deletes objects.
 - **Secrets are shown once.** `queue credential create`,
-  `bucket key create` and `service-account create` print the secret when it
-  is made; it cannot be read again.
+  `bucket key create`, `ai key create` and `service-account create` print the
+  secret when it is made; it cannot be read again. The password of a cache is
+  never printed: `rso cache get` names the secret that holds it.
+- **An update changes what you name.** `app deploy` and the `update` commands
+  keep every setting that is not given. Lists that are replaced as a whole,
+  such as `--arg` or the rules of a bucket, say so in their help.
 - **Nobody names a cluster.** The platform knows where a tenant's resources
   run; no command takes a cluster of the platform as an argument.
+
+### Limits
+
+`rso quota` shows the tenant's limits. Up to the value under "AT ONCE UP TO"
+a higher limit applies at once; anything above waits for approval.
+
+```console
+$ rso quota request queues 40 --reason "one queue per shop" --dry-run
+Quota:    queues
+Limit:    40
+Outcome:  applies at once
+$ rso quota request queues 40 --reason "one queue per shop"
+```
+
+Beneath the quota of AI tokens you set limits yourself: for an API key with
+`rso ai key limit <key> <tokens>`, and for a model with
+`rso ai limit set <model> <tokens>`. Zero switches a model off; a key cannot
+have a limit of zero, `rso ai key revoke` stops it. To have no limit is always
+said in words: `rso ai key limit <key> --none`, `rso ai limit remove <model>`.
+
+### Buckets without an access key
+
+An app, a worker or a scheduled job can use buckets without a key to store or
+replace. S3 client libraries in the container find short-lived credentials by
+themselves:
+
+```sh
+rso bucket access enable --app web media uploads:write
+rso bucket access set --app web media:write     # replaces the list
+```
+
+What runs elsewhere, such as an instance, gets a key limited to the buckets it
+needs: `rso bucket key create backup --bucket media --bucket uploads:write`.
+Without `--bucket` a key reaches every bucket of the tenant.
+
+### Going back to an earlier revision
+
+```sh
+rso app revisions web
+rso app rollback web                         # the one before, or name one
+rso app traffic web web-00007=90 latest=10   # or split the requests
+rso app traffic web --latest                 # back to the usual state
+```
+
+After a rollback the app stays on that revision: later deploys get no requests
+until the last command.
 
 ### Kubernetes sign-in
 
@@ -278,6 +335,7 @@ standard error, so a pipe gets only the result.
 | `RSO_SERVICE_ACCOUNT_NAME`, `RSO_SERVICE_ACCOUNT_SECRET` | A service account to sign in as |
 | `RSO_API_URL` | API endpoint (default `https://gateway.cloud.rso.dev/graphql`) |
 | `RSO_TOKEN_URL`, `RSO_DEVICE_URL`, `RSO_CLIENT_ID` | Where and as which client to sign in. Unset, they are read from the configuration document the API endpoint publishes, then from built-in defaults |
+| `RSO_ALERT_CHANNEL_SECRET`, `RSO_ALERT_CHANNEL_URL` | For `rso alert channel create`: the signing secret of a webhook, and its address when that is a secret too |
 | `RSO_CONFIG_DIR` | Where the sign-in and the chosen tenant are kept (default: `rso` under your configuration directory) |
 | `RSO_CACHE_DIR`, `RSO_NO_CACHE` | The cache of Kubernetes and registry credentials |
 | `RSO_REGISTRY_ACCESS` | What the Docker credential helper asks for: `push` (the default) or `pull` |
