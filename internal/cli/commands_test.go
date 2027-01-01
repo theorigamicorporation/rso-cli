@@ -52,6 +52,36 @@ func TestPostgres(t *testing.T) {
 		t.Errorf("createPostgresCluster input: %v", in)
 	}
 
+	// The version is the platform's unless one is named.
+	if _, sent := spec["majorVersion"]; sent {
+		t.Errorf("a version was sent without being asked for: %v", spec)
+	}
+	h.ok("postgres", "create", "billing", "--version", "17")
+	if spec := h.input("createPostgresCluster")["spec"].(map[string]any); spec["majorVersion"] != float64(17) {
+		t.Errorf("createPostgresCluster spec: %v", spec)
+	}
+	h.wantCode(h.run("postgres", "create", "billing", "--version", "0"), 2)
+	h.golden("postgres-versions", h.ok("postgres", "versions").stdout)
+
+	h.golden("postgres-poolers", h.ok("postgres", "pooler", "list", "orders").stdout)
+	h.ok("postgres", "pooler", "set", "orders", "--mode", "transaction")
+	if got := wire(t, h.input("setPostgresPooler")); got != `{"clusterName":"orders","poolMode":"TRANSACTION","type":"RW"}` {
+		t.Errorf("a pooler keeps what was not given: sent %s", got)
+	}
+	h.ok("postgres", "pooler", "set", "orders", "--read-only", "--pool-size", "10", "--instances", "2")
+	if got := wire(t, h.input("setPostgresPooler")); got != `{"clusterName":"orders","instances":2,"poolSize":10,"type":"RO"}` {
+		t.Errorf("setPostgresPooler: sent %s", got)
+	}
+	h.wantCode(h.run("postgres", "pooler", "set", "orders", "--instances", "0"), 2)
+	h.wantCode(h.run("postgres", "pooler", "set", "orders", "--mode", "statement"), 2)
+	h.refused("removePostgresPooler", "postgres", "pooler", "remove", "orders")
+	h.ok("postgres", "pooler", "remove", "orders", "--read-only", "--yes")
+	if call, _ := h.api.LastCall("removePostgresPooler"); call.Variables["cluster"] != "orders" || call.Variables["type"] != "RO" {
+		t.Errorf("removePostgresPooler: %v", call.Variables)
+	}
+	h.api.Fixed("postgresPooling", map[string]any{"available": false, "poolers": []any{}})
+	h.wantCode(h.run("postgres", "pooler", "list", "orders"), 8)
+
 	h.ok("postgres", "delete", "orders", "--yes", "--keep-backups")
 	if call, _ := h.api.LastCall("deletePostgresCluster"); call.Variables["name"] != "orders" || call.Variables["keep"] != true {
 		t.Errorf("deletePostgresCluster: %v", call.Variables)

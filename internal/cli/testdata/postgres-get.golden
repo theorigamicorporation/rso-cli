@@ -1,6 +1,10 @@
-Name:     orders
-Status:   healthy
-Members:  2/2
-Storage:  20Gi
-Created:  2026-01-02 03:04
-URL:      postgresql://orders-rw:5432
+Name:            orders
+Status:          healthy
+Version:         18.7
+Members:         2/2
+Storage:         20Gi
+Created:         2026-01-02 03:04
+URL:             postgresql://orders-rw:5432
+Host:            orders-rw.tenant.example
+Read-only host:  orders-ro.tenant.example
+Port:            5432

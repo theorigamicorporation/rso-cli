@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -10,30 +11,38 @@ import (
 	"github.com/theorigamicorporation/rsodev-go/platform"
 )
 
-var postgresColumns = []string{"NAME", "STATUS", "MEMBERS", "STORAGE", "CREATED"}
+var postgresColumns = []string{"NAME", "STATUS", "VERSION", "MEMBERS", "STORAGE", "CREATED"}
 
 func postgresRow(c platform.PostgresCluster) []string {
-	status, members := "", fmt.Sprintf("%d", c.Spec.Instances)
+	status, version, members := "", "", fmt.Sprintf("%d", c.Spec.Instances)
+	if c.Spec.MajorVersion != nil {
+		version = strconv.Itoa(*c.Spec.MajorVersion)
+	}
 	if c.Status != nil {
+		version = first(deref(c.Status.Version), version)
 		status = deref(c.Status.Phase)
 		if c.Status.ReadyInstances != nil {
 			members = fmt.Sprintf("%d/%d", *c.Status.ReadyInstances, c.Spec.Instances)
 		}
 	}
-	return []string{c.Name, status, members, c.Spec.Storage.Size, when(deref(c.CreatedAt))}
+	return []string{c.Name, status, version, members, c.Spec.Storage.Size, when(deref(c.CreatedAt))}
 }
 
 func postgresFields(c *platform.PostgresCluster) [][2]string {
 	row := postgresRow(*c)
-	fields := [][2]string{{"Name", row[0]}, {"Status", row[1]}, {"Members", row[2]}, {"Storage", row[3]}, {"Created", row[4]}}
+	fields := [][2]string{{"Name", row[0]}, {"Status", row[1]}, {"Version", row[2]}, {"Members", row[3]}, {"Storage", row[4]}, {"Created", row[5]}}
 	if c.Status != nil {
 		fields = append(fields, [2]string{"URL", deref(c.Status.URL)})
+	}
+	if c.Endpoints.Host != "" {
+		fields = append(fields, [2]string{"Host", c.Endpoints.Host},
+			[2]string{"Read-only host", first(deref(c.Endpoints.ReadOnlyHost), "none, the cluster has one member")}, [2]string{"Port", strconv.Itoa(c.Endpoints.Port)})
 	}
 	return fields
 }
 
 func (a *app) postgresCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "postgres", Aliases: []string{"pg"}, Short: "Manage PostgreSQL clusters, their databases and backups"}
+	cmd := &cobra.Command{Use: "postgres", Aliases: []string{"pg"}, Short: "Manage PostgreSQL clusters, their databases, backups and connection poolers"}
 
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
@@ -67,6 +76,7 @@ func (a *app) postgresCommand() *cobra.Command {
 
 	var spec platform.PostgresSpec
 	var cpu, memory string
+	var version int
 	var wait bool
 	var timeout time.Duration
 	create := &cobra.Command{
@@ -84,6 +94,12 @@ func (a *app) postgresCommand() *cobra.Command {
 				}
 				spec.Resources = &platform.Resources{Limits: limits}
 			}
+			if cmd.Flags().Changed("version") {
+				if version < 1 {
+					return usagef(`--version is a major version: see "rso postgres versions"`)
+				}
+				spec.MajorVersion = &version
+			}
 			c, err := client.CreatePostgresCluster(cmd.Context(), platform.PostgresClusterInput{Name: args[0], Spec: spec})
 			if err != nil {
 				return err
@@ -98,6 +114,7 @@ func (a *app) postgresCommand() *cobra.Command {
 		}),
 	}
 	create.Flags().IntVar(&spec.Instances, "members", 1, "number of members; more than one gives a standby")
+	create.Flags().IntVar(&version, "version", 0, `major version of PostgreSQL, see "rso postgres versions"; cannot be changed later (default: the platform's)`)
 	create.Flags().StringVar(&spec.Storage.Size, "storage", "10Gi", "disk of each member")
 	create.Flags().StringVar(&cpu, "cpu", "", "CPU limit of each member, for example 1")
 	create.Flags().StringVar(&memory, "memory", "", "memory limit of each member, for example 2Gi")
@@ -129,7 +146,7 @@ func (a *app) postgresCommand() *cobra.Command {
 	remove.Flags().BoolVar(&keepBackups, "keep-backups", false, "keep the backups, so the cluster can be restored later")
 	cmd.AddCommand(remove)
 
-	cmd.AddCommand(a.postgresDatabaseCommand(), a.postgresBackupCommand())
+	cmd.AddCommand(a.postgresVersionsCommand(), a.postgresDatabaseCommand(), a.postgresBackupCommand(), a.postgresPoolerCommand())
 	return cmd
 }
 
