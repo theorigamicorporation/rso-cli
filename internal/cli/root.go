@@ -94,7 +94,7 @@ RSO_ACCESS_TOKEN) and RSO_TENANT instead.`,
 	root.AddCommand(
 		a.loginCommand(), a.logoutCommand(), a.whoamiCommand(), a.tenantCommand(),
 		a.queueCommand(), a.topicCommand(), a.webhookCommand(), a.scheduleCommand(), a.eventsCommand(),
-		a.jobCommand(), a.bucketCommand(), a.kubernetesCommand(), a.appCommand(),
+		a.jobCommand(), a.bucketCommand(), a.kubernetesCommand(), a.appCommand(), a.workerCommand(),
 		a.instanceCommand(), a.postgresCommand(), a.registryCommand(), a.volumeCommand(), a.sshKeyCommand(),
 		a.serviceCommand(), a.ingressCommand(), a.middlewareCommand(), a.dnsCommand(),
 		a.exposeCommand(), a.exposureCommand(), a.domainCommand(),

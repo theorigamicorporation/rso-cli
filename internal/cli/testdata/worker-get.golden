@@ -1,0 +1,14 @@
+Name:          mails
+Status:        DEGRADED
+Image:         registry.example.com/acme/mails:1.4
+Command:       /mails
+Args:          --consume
+Environment:   MODE, EMPTY, AMQP_URL (secret queue/uri)
+Pull secrets:  images
+CPU:           0.5
+Memory:        512 MB
+Replicas:      1 of 2 run
+Health check:  /mails --check (every 60 s, timeout 5 s, restarted after 3 failures, first after 0 s)
+Restarts:      4
+Created:       2026-01-02 03:04
+Problem:       CRASH_LOOP: The process keeps ending. (exit code 1)
