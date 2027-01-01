@@ -1,0 +1,3 @@
+ID        NAME  KEY             MODELS              USED THIS MONTH  MONTHLY LIMIT  EXPIRES           LAST USED
+key-shop  shop  rso-ai-shop...  small-model:latest  250000           1000000        2099-01-02 03:04  2026-01-02 03:04
+key-free  free  rso-ai-free...  every model         unknown          none           never             -

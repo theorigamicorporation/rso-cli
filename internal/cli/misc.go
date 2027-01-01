@@ -43,7 +43,7 @@ func (a *app) quotaCommand() *cobra.Command {
 }
 
 func (a *app) aiCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "ai", Short: "AI models: list them and ask one a question"}
+	cmd := &cobra.Command{Use: "ai", Short: "AI models: list them, ask one a question, manage API keys and limits"}
 
 	cmd.AddCommand(&cobra.Command{
 		Use:   "models",
@@ -125,6 +125,8 @@ the inference host before the answer starts.`,
 	chat.Flags().StringVar(&model, "model", "", "model to ask")
 	chat.Flags().StringVar(&system, "system", "", "instructions for the model")
 	cmd.AddCommand(chat)
+
+	cmd.AddCommand(a.aiKeyCommand(), a.aiLimitCommand())
 	return cmd
 }
 
