@@ -97,7 +97,7 @@ RSO_ACCESS_TOKEN) and RSO_TENANT instead.`,
 		a.jobCommand(), a.bucketCommand(), a.kubernetesCommand(), a.appCommand(), a.workerCommand(),
 		a.instanceCommand(), a.postgresCommand(), a.cacheCommand(), a.registryCommand(), a.volumeCommand(), a.sshKeyCommand(),
 		a.serviceCommand(), a.ingressCommand(), a.middlewareCommand(), a.dnsCommand(),
-		a.exposeCommand(), a.exposureCommand(), a.domainCommand(),
+		a.exposeCommand(), a.exposureCommand(), a.domainCommand(), a.alertCommand(),
 		a.serviceAccountCommand(), a.accessCommand(),
 		a.quotaCommand(), a.aiCommand(), a.versionCommand(), a.dockerCredentialCommand(),
 	)

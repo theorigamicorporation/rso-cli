@@ -1,0 +1,12 @@
+ID:            ar-1
+Name:          web-slow
+Resource:      app web
+Fires when:    latency above 1.5 s for 10 min
+Enabled:       yes
+State:         FIRING
+Since:         2026-01-02 03:04
+Last value:    2.25 s
+Last checked:  2026-01-02 03:04
+Last error:    -
+Last fired:    2026-01-02 03:04
+Channels:      ch-1
