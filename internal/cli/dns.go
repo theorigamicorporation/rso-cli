@@ -150,6 +150,7 @@ func (a *app) dnsCommand() *cobra.Command {
 	})
 
 	var recordType string
+	var ttl int
 	create := &cobra.Command{
 		Use:   "create <zone> <name> <content>",
 		Short: "Create a DNS record",
@@ -158,24 +159,38 @@ func (a *app) dnsCommand() *cobra.Command {
   rso dns record create example.com shop.example.com 203.0.113.10
   rso dns record create example.com www.example.com shop.example.com --type CNAME
 
+In a zone of your own there are MX, SRV and CAA records too, and --ttl:
+
+  rso dns record create example.com example.com "10 mail.example.com" --type MX
+  rso dns record create example.com _sip._tcp.example.com "10 5 5060 sip.example.com" --type SRV
+  rso dns record create example.com example.com '0 issue "ca.example.net"' --type CAA
+
+The content of an SRV record is a priority, a weight, a port and a target. A
+CAA record names who may issue certificates for the name; it can stop the
+platform from getting one.
+
 A name belongs to the tenant that created its first record until the last
 record there is deleted.`,
 		Args: cobra.ExactArgs(3),
 		RunE: a.sdk(func(cmd *cobra.Command, client *platform.Client, args []string) error {
 			kind := strings.ToUpper(recordType)
 			switch kind {
-			case platform.DNSRecordA, platform.DNSRecordAAAA, platform.DNSRecordCNAME, platform.DNSRecordTXT, platform.DNSRecordMX:
+			case platform.DNSRecordA, platform.DNSRecordAAAA, platform.DNSRecordCNAME, platform.DNSRecordTXT, platform.DNSRecordMX, platform.DNSRecordSRV, platform.DNSRecordCAA:
 			default:
-				return usagef("--type is A, AAAA, CNAME, TXT or MX, got %q", recordType)
+				return usagef("--type is A, AAAA, CNAME, TXT, MX, SRV or CAA, got %q", recordType)
 			}
-			r, err := client.CreateDNSRecord(cmd.Context(), args[0], args[1], kind, args[2])
+			if err := positive(cmd, "ttl"); err != nil {
+				return err
+			}
+			r, err := client.CreateDNSRecordWith(cmd.Context(), platform.CreateDNSRecordInput{Zone: args[0], Name: args[1], Type: kind, Content: args[2], TTL: ttl})
 			if err != nil {
 				return err
 			}
 			return a.print(cmd, output.View{Data: r, Columns: dnsRecordColumns, Rows: [][]string{dnsRecordRow(*r)}})
 		}),
 	}
-	create.Flags().StringVar(&recordType, "type", "A", "record type: A, AAAA, CNAME, TXT or, in a zone of your own, MX")
+	create.Flags().StringVar(&recordType, "type", "A", "record type: A, AAAA, CNAME, TXT or, in a zone of your own, MX, SRV or CAA")
+	create.Flags().IntVar(&ttl, "ttl", 0, "in a zone of your own: seconds a resolver may keep the answer, 60 to 86400 (default: the platform's)")
 	record.AddCommand(create)
 
 	record.AddCommand(&cobra.Command{

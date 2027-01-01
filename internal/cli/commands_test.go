@@ -191,6 +191,36 @@ func TestIngress(t *testing.T) {
 	h.wantCode(h.run("middleware", "create", "staff", "--basic-auth-user", "ada"), 2)
 	h.wantCode(h.run("middleware", "create", "both", "--strip-prefix", "/a", "--redirect-scheme", "https"), 2)
 	h.wantCode(h.run("middleware", "create", "none"), 2)
+
+	create := func(args ...string) string {
+		t.Helper()
+		h.ok(append([]string{"middleware", "create", "m"}, args...)...)
+		return wire(t, h.input("createMiddleware"))
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--allow-ip", "198.51.100.0/24,203.0.113.7"}, `{"ipAllowList":{"sourceRanges":["198.51.100.0/24","203.0.113.7"]},"name":"m","type":"ipAllowList"}`},
+		{[]string{"--rate-limit", "100"}, `{"name":"m","rateLimit":{"average":100},"type":"rateLimit"}`},
+		{[]string{"--rate-limit", "100", "--period", "60", "--burst", "20"}, `{"name":"m","rateLimit":{"average":100,"burst":20,"periodSeconds":60},"type":"rateLimit"}`},
+		{[]string{"--compress"}, `{"name":"m","type":"compress"}`},
+		{[]string{"--compress", "--compress-min-bytes", "0"}, `{"compress":{"minResponseBodyBytes":0},"name":"m","type":"compress"}`},
+		{[]string{"--request-header", "X-Team=shop", "--response-header", "Server="},
+			`{"headers":{"request":[{"name":"X-Team","value":"shop"}],"response":[{"name":"Server","value":""}]},"name":"m","type":"headers"}`},
+		{[]string{"--cors-origin", "https://www.example.com", "--cors-method", "GET,PUT", "--cors-max-age", "0", "--hsts", "600", "--frame-options", "deny", "--nosniff"},
+			`{"headers":{"cors":{"allowMethods":["GET","PUT"],"allowOrigins":["https://www.example.com"],"maxAgeSeconds":0},"security":{"contentTypeNosniff":true,"frameOptions":"DENY","hstsSeconds":600}},"name":"m","type":"headers"}`},
+	} {
+		if got := create(c.args...); got != c.want {
+			t.Errorf("%v: sent %s", c.args, got)
+		}
+	}
+	for _, args := range [][]string{
+		{"--allow-ip", ""}, {"--rate-limit", "0"}, {"--burst", "5"}, {"--rate-limit", "5", "--burst", "0"}, {"--rate-limit", "5", "--compress"}, {"--compress-min-bytes", "5"},
+		{"--cors-method", "GET"}, {"--hsts-preload"}, {"--frame-options", "maybe"}, {"--request-header", "X-Team"}, {"--nosniff", "--strip-prefix", "/a"},
+	} {
+		h.wantCode(h.run(append([]string{"middleware", "create", "m"}, args...)...), 2)
+	}
 	h.ok("middleware", "delete", "strip", "--yes")
 }
 
@@ -209,7 +239,19 @@ func TestDNS(t *testing.T) {
 		t.Errorf("createDnsRecord input: %v", in)
 	}
 	h.ok("dns", "record", "create", "example.org", "example.org", "10 mail.example.org", "--type", "mx")
-	h.wantCode(h.run("dns", "record", "create", "example.com", "mail.example.com", "x", "--type", "SRV"), 2)
+	if in := h.input("createDnsRecord"); in["ttl"] != nil {
+		t.Errorf("a TTL was sent without being asked for: %v", in)
+	}
+	h.ok("dns", "record", "create", "example.org", "_sip._tcp.example.org", "10 5 5060 sip.example.org", "--type", "srv", "--ttl", "300")
+	if in := h.input("createDnsRecord"); in["type"] != "SRV" || in["content"] != "10 5 5060 sip.example.org" || in["ttl"] != float64(300) {
+		t.Errorf("createDnsRecord input: %v", in)
+	}
+	h.ok("dns", "record", "create", "example.org", "example.org", `0 issue "ca.example.net"`, "--type", "CAA")
+	if in := h.input("createDnsRecord"); in["type"] != "CAA" || in["content"] != `0 issue "ca.example.net"` {
+		t.Errorf("createDnsRecord input: %v", in)
+	}
+	h.wantCode(h.run("dns", "record", "create", "example.com", "mail.example.com", "x", "--type", "PTR"), 2)
+	h.wantCode(h.run("dns", "record", "create", "example.org", "a.example.org", "203.0.113.9", "--ttl", "0"), 2)
 
 	contains(t, h.ok("dns", "record", "update", "33333333-3333-4333-8333-333333333333", "203.0.113.11").stdout, "203.0.113.11")
 	h.wantCode(h.run("dns", "record", "delete", "33333333-3333-4333-8333-333333333333"), 2)
