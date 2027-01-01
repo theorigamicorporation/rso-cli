@@ -76,6 +76,9 @@ func TestBuckets(t *testing.T) {
 	}
 
 	contains(t, h.ok("bucket", "key", "create", "backup").stdout, "test-secret-access-key")
+	if got := h.variables("createObjectStorageKey"); got != `{"name":"backup"}` {
+		t.Errorf("createObjectStorageKey: %s", got)
+	}
 	absent(t, h.ok("bucket", "key", "list", "-o", "yaml").stdout, "secret")
 }
 

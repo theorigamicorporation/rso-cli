@@ -64,8 +64,9 @@ func New(env Env) *cobra.Command {
 		Use:   "rso",
 		Short: "Manage RSO cloud resources from the command line",
 		Long: `rso manages the resources of an RSO cloud tenant: apps, instances,
-PostgreSQL, object storage, registries, Kubernetes clusters, queues and
-topics, scheduled jobs and messages, ingress, DNS and access.
+workers, PostgreSQL, caches, object storage, registries, Kubernetes clusters,
+queues and topics, scheduled jobs and messages, ingress, DNS, marketplace
+apps, alerts and access.
 
 Sign in once with "rso login" and pick a tenant with "rso tenant use". In
 automation, set RSO_SERVICE_ACCOUNT_NAME and RSO_SERVICE_ACCOUNT_SECRET (or
@@ -93,10 +94,10 @@ RSO_ACCESS_TOKEN) and RSO_TENANT instead.`,
 	root.AddCommand(
 		a.loginCommand(), a.logoutCommand(), a.whoamiCommand(), a.tenantCommand(),
 		a.queueCommand(), a.topicCommand(), a.webhookCommand(), a.scheduleCommand(), a.eventsCommand(),
-		a.jobCommand(), a.bucketCommand(), a.kubernetesCommand(), a.appCommand(),
-		a.instanceCommand(), a.postgresCommand(), a.registryCommand(), a.volumeCommand(), a.sshKeyCommand(),
+		a.jobCommand(), a.bucketCommand(), a.kubernetesCommand(), a.appCommand(), a.workerCommand(),
+		a.instanceCommand(), a.postgresCommand(), a.cacheCommand(), a.registryCommand(), a.volumeCommand(), a.sshKeyCommand(),
 		a.serviceCommand(), a.ingressCommand(), a.middlewareCommand(), a.dnsCommand(),
-		a.exposeCommand(), a.exposureCommand(), a.domainCommand(),
+		a.exposeCommand(), a.exposureCommand(), a.domainCommand(), a.marketplaceCommand(), a.alertCommand(),
 		a.serviceAccountCommand(), a.accessCommand(),
 		a.quotaCommand(), a.aiCommand(), a.versionCommand(), a.dockerCredentialCommand(),
 	)
@@ -304,7 +305,14 @@ func Message(err error) string {
 		for _, e := range api.Errors {
 			parts = append(parts, e.Message)
 		}
-		return strings.Join(parts, "; ")
+		message := strings.Join(parts, "; ")
+		// A refused input is often explained by its fields only.
+		for _, field := range api.Fields() {
+			if text := first(field.Message, field.Code); !strings.Contains(message, text) {
+				message += "; " + strings.TrimPrefix(field.Field+": ", ": ") + text
+			}
+		}
+		return message
 	case errors.As(err, &data):
 		return data.Message
 	case errors.Is(err, platform.ErrSessionExpired):

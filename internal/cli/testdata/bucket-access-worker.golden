@@ -1,0 +1,5 @@
+Workload:   worker mails
+Enabled:    yes
+Buckets:    media:read
+Last used:  never
+Image:      registry.example.com/acme/mails@sha256:0123

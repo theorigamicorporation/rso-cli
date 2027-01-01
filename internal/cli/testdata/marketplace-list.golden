@@ -1,0 +1,2 @@
+ID        NAME        APP    PLAN  STATE   HEALTH  URL                                  CREATED
+ab12cd34  acme-files  files  team  ACTIVE  READY   https://acme-files.apps.example.com  2026-01-02 03:04

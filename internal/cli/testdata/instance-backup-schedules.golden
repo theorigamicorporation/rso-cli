@@ -1,0 +1,2 @@
+ID    NAME     SCHEDULE    KEEPS  ENABLED  NEXT BACKUP       LAST BACKUP       RESULT
+bs-1  nightly  30 2 * * *  7      yes      2026-01-03 02:30  2026-01-02 03:04  FAILED: No room for the backup

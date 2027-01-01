@@ -1,0 +1,3 @@
+ID    NAME  TYPE     TO                         SIGNED  ENABLED  LAST DELIVERY
+ch-1  ops   webhook  https://hooks.example.com  yes     yes      FAILED: The receiver answered 500
+ch-2  team  email    ada@example.com            -       yes      DELIVERED

@@ -33,6 +33,22 @@ func kubernetesRow(k platform.KubernetesCluster) []string {
 	}
 }
 
+func kubernetesView(k *platform.KubernetesCluster) output.View {
+	fields := [][2]string{
+		{"Name", k.Name}, {"Status", k.Status}, {"Reason", deref(k.StatusReason)}, {"Version", k.Version},
+		{"Upgrading to", deref(k.TargetVersion)}, {"API endpoint", deref(k.Endpoint)},
+		{"Control plane", fmt.Sprintf("%d/%d ready, %d vCPU, %d GB RAM, %d GB disk", k.ControlPlane.ReadyReplicas, k.ControlPlane.Replicas, k.ControlPlane.VCPU, k.ControlPlane.RAMGB, k.ControlPlane.DiskGB)},
+	}
+	for _, pool := range k.Pools {
+		text := fmt.Sprintf("%d/%d ready, %d vCPU, %d GB RAM, %d GB disk", pool.ReadyReplicas, pool.Replicas, pool.VCPU, pool.RAMGB, pool.DiskGB)
+		if pool.Autoscaling != nil {
+			text += fmt.Sprintf(", autoscaled from %d to %d", pool.Autoscaling.MinReplicas, pool.Autoscaling.MaxReplicas)
+		}
+		fields = append(fields, [2]string{"Pool " + pool.Name, text})
+	}
+	return output.View{Data: k, Fields: fields}
+}
+
 // clusterName takes the cluster from the argument or from --cluster; the
 // flag is what a kubeconfig written by the platform passes.
 func clusterName(args []string, flag string) (string, error) {
@@ -48,7 +64,7 @@ func clusterName(args []string, flag string) (string, error) {
 }
 
 func (a *app) kubernetesCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "kubernetes", Aliases: []string{"k8s"}, Short: "Kubernetes clusters: list them and sign in to them"}
+	cmd := &cobra.Command{Use: "kubernetes", Aliases: []string{"k8s"}, Short: "Kubernetes clusters: create them, size their pools and sign in to them"}
 
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
@@ -76,15 +92,7 @@ func (a *app) kubernetesCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fields := [][2]string{
-				{"Name", k.Name}, {"Status", k.Status}, {"Reason", deref(k.StatusReason)}, {"Version", k.Version},
-				{"Upgrading to", deref(k.TargetVersion)}, {"API endpoint", deref(k.Endpoint)},
-				{"Control plane", fmt.Sprintf("%d/%d ready, %d vCPU, %d GB RAM, %d GB disk", k.ControlPlane.ReadyReplicas, k.ControlPlane.Replicas, k.ControlPlane.VCPU, k.ControlPlane.RAMGB, k.ControlPlane.DiskGB)},
-			}
-			for _, pool := range k.Pools {
-				fields = append(fields, [2]string{"Pool " + pool.Name, fmt.Sprintf("%d/%d ready, %d vCPU, %d GB RAM, %d GB disk", pool.ReadyReplicas, pool.Replicas, pool.VCPU, pool.RAMGB, pool.DiskGB)})
-			}
-			return a.print(cmd, output.View{Data: k, Fields: fields})
+			return a.print(cmd, kubernetesView(k))
 		}),
 	})
 
@@ -164,6 +172,13 @@ kubectl asks once per command; set RSO_NO_CACHE to switch that off.`,
 	token.Flags().StringVar(&tokenCluster, "cluster", "", "cluster name (same as the argument)")
 	token.Flags().IntVar(&ttl, "ttl", 900, "lifetime of the credential in seconds, "+strconv.Itoa(600)+" to "+strconv.Itoa(3600))
 	cmd.AddCommand(token)
+
+	cmd.AddCommand(a.kubernetesOptionsCommand(), a.kubernetesCreateCommand(), a.kubernetesUpgradeCommand(), a.kubernetesPoolCommand())
+	cmd.AddCommand(a.deleteCommand("delete <cluster>", "Delete a Kubernetes cluster, its nodes and everything on them",
+		"Delete Kubernetes cluster %s, its nodes and everything on them? This cannot be undone.", "Deleting Kubernetes cluster %s.",
+		a.sdk(func(cmd *cobra.Command, client *platform.Client, args []string) error {
+			return client.DeleteKubernetesCluster(cmd.Context(), args[0])
+		})))
 	return cmd
 }
 

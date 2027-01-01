@@ -1,0 +1,4 @@
+NAME     ACCESS KEY ID  BUCKETS                          CREATED
+backup   AKIAEXAMPLE    every bucket                     2026-01-02 03:04
+reports  AKIAEXAMPLE    media:read, uploads:write        2026-01-02 03:04
+orphan   AKIAEXAMPLE    none (its buckets were deleted)  2026-01-02 03:04

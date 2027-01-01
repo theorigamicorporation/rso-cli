@@ -28,10 +28,12 @@ func (s *Server) defaults() {
 		}, nil
 	})
 	s.Fixed("quota", []map[string]any{
-		{"name": "vcpu", "used": 4, "limit": 16},
-		{"name": "apps", "used": 1, "limit": 20},
-		{"name": "queues", "used": 2, "limit": 20},
-		{"name": "aiTokens", "used": 1250000, "limit": 5000000},
+		{"name": "vcpu", "used": 4, "limit": 16, "defaultLimit": 16, "automaticUpTo": 32},
+		{"name": "apps", "used": 1, "limit": 20, "defaultLimit": 20, "automaticUpTo": 40},
+		// Above what is given without approval, and a quota without any such
+		// allowance: a raise of these waits.
+		{"name": "queues", "used": 2, "limit": 60, "defaultLimit": 20, "automaticUpTo": 40},
+		{"name": "aiTokens", "used": 1250000, "limit": 5000000, "defaultLimit": 5000000, "automaticUpTo": nil},
 	})
 	s.Fixed("queuesInfo", map[string]any{
 		"available": true, "httpEndpoint": s.URL + "/queues/v1", "amqpHost": "queues.internal.example", "amqpPort": 5672,
@@ -275,14 +277,26 @@ func (s *Server) defaults() {
 
 	bucket := func(name string) map[string]any {
 		return map[string]any{"name": name, "bucket": "t0a1b2c3d-" + name, "createdAt": "2026-01-02T03:04:05Z", "sizeBytes": 5368709120,
-			"objectCount": 1200, "endpoint": "https://s3.example.com", "region": "region-one"}
+			"objectCount": 1200, "usageKnown": true, "endpoint": "https://s3.example.com", "region": "region-one", "managedBy": nil}
 	}
-	s.Fixed("buckets", []map[string]any{bucket("media"), bucket("uploads")})
+	// One whose use cannot be read just now, and one the platform keeps.
+	unread, kept := bucket("uploads"), bucket("backups")
+	unread["sizeBytes"], unread["objectCount"], unread["usageKnown"] = 0, 0, false
+	kept["managedBy"] = "postgres-backups"
+	s.Fixed("buckets", []map[string]any{bucket("media"), unread, kept})
 	s.Handle("createBucket", func(v map[string]any) (any, *Error) { return bucket(str(v, "name")), nil })
 	s.Fixed("deleteBucket", true)
-	s.Fixed("objectStorageKeys", []map[string]any{{"name": "backup", "accessKeyId": "AKIAEXAMPLE", "createdAt": "2026-01-02T03:04:05Z"}})
+	storageKey := func(name string, scope any) map[string]any {
+		return map[string]any{"name": name, "accessKeyId": "AKIAEXAMPLE", "createdAt": "2026-01-02T03:04:05Z", "scope": scope}
+	}
+	s.Fixed("objectStorageKeys", []map[string]any{storageKey("backup", nil),
+		storageKey("reports", []any{map[string]any{"name": "media", "access": "READ"}, map[string]any{"name": "uploads", "access": "WRITE"}}),
+		storageKey("orphan", []any{})})
 	s.Handle("createObjectStorageKey", func(v map[string]any) (any, *Error) {
-		return map[string]any{"name": str(v, "name"), "accessKeyId": "AKIAEXAMPLE", "secretAccessKey": "test-secret-access-key", "createdAt": "2026-01-02T03:04:05Z"}, nil
+		// As the platform: no list, or none at all, is a key of every bucket.
+		out := storageKey(str(v, "name"), v["buckets"])
+		out["secretAccessKey"] = "test-secret-access-key"
+		return out, nil
 	})
 	s.Fixed("deleteObjectStorageKey", true)
 	notification := func(in map[string]any) map[string]any {
@@ -300,7 +314,8 @@ func (s *Server) defaults() {
 	cluster := map[string]any{"name": "production", "status": "READY", "statusReason": nil, "version": "1.37.2", "targetVersion": nil,
 		"endpoint": "https://192.0.2.10:6443", "createdAt": "2026-01-02T03:04:05Z",
 		"controlPlane": map[string]any{"replicas": 3, "readyReplicas": 3, "vcpu": 2, "ramGb": 4, "diskGb": 30},
-		"pools":        []map[string]any{{"name": "workers", "replicas": 2, "readyReplicas": 1, "vcpu": 4, "ramGb": 8, "diskGb": 50}}}
+		"pools": []map[string]any{{"name": "workers", "replicas": 2, "readyReplicas": 1, "vcpu": 4, "ramGb": 8, "diskGb": 50},
+			{"name": "batch", "replicas": 0, "readyReplicas": 0, "vcpu": 8, "ramGb": 16, "diskGb": 100, "autoscaling": map[string]any{"minReplicas": 0, "maxReplicas": 5}}}}
 	s.Fixed("tenantClusters", map[string]any{"items": []map[string]any{cluster}})
 	s.Fixed("tenantCluster", cluster)
 	s.Fixed("tenantClusterKubeconfig", "apiVersion: v1\nkind: Config\n")
@@ -311,4 +326,6 @@ func (s *Server) defaults() {
 	}})
 
 	s.resources()
+	s.products()
+	s.instances(cluster)
 }

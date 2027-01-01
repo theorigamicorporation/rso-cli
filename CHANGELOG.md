@@ -6,6 +6,58 @@ All notable changes are listed here. The format follows
 
 ## Unreleased
 
+## 0.4.0 - 2027-01-01
+
+### Added
+
+- Workers, containers that run all the time: `rso worker` (create, update,
+  list, get, logs, pause, resume, restart, delete).
+- Caches: `rso cache` (create, list, get, update, restart, rotate-password,
+  delete, options). What empties a cache asks first.
+- API keys for models: `rso ai key` (create, list, limit, revoke), and token
+  limits for single models: `rso ai limit` (list, set, remove).
+- `rso quota request` asks for another limit and says whether it applied at
+  once (`--dry-run` says it without asking); `rso quota requests` and
+  `rso quota withdraw`.
+- `rso bucket access` (get, enable, set, disable) lets apps, workers and
+  scheduled jobs use buckets without an access key.
+- `rso bucket settings` and `rso bucket update`: versioning, public read,
+  retention, lifecycle and CORS rules; `rso bucket create --object-lock`.
+- `rso bucket key create --bucket` issues a key limited to some buckets.
+- `rso app deploy` takes `--private`, `--public`, `--command`, `--arg`,
+  `--readiness` and `--liveness`; `rso app revisions`, `rollback` and
+  `traffic`.
+- Instances: `rso instance firewall`, `disk`, `backup-schedule`, `snapshot`
+  and `image`, and `rso instance create --image`.
+- Alert rules on metrics: `rso alert` (list, get, create, update, enable,
+  disable, delete) and `rso alert channel` (list, create, test, delete).
+- Kubernetes: `rso kubernetes` create, upgrade, delete, options and `pool`
+  (add, scale, autoscale, remove).
+- PostgreSQL: `rso postgres versions`, `create --version` and `rso postgres
+  pooler` (list, set, remove).
+- `rso middleware create` makes IP allow lists, rate limits, headers (with
+  CORS and protective headers) and compression.
+- `rso dns record create` takes the types SRV and CAA, and `--ttl`.
+- Marketplace apps: `rso marketplace` (apps, install, list, get, plan, domain,
+  terminate, restore).
+
+### Changed
+
+- Needs SDK 0.9.0 and a platform that offers the above.
+- `rso quota` shows how far a limit can be raised at once, and the key to ask
+  for it with.
+- `rso bucket list` marks buckets the platform keeps, and says "unknown"
+  instead of 0 when the size of a bucket cannot be read. `rso bucket key list`
+  shows what each key reaches.
+- `rso app list` and `get` show whether an app is private and where it answers;
+  `rso postgres list` and `get` show the version, and `get` the hosts to
+  connect to, the read-only one among them.
+
+### Fixed
+
+- When the platform refuses an input, the message names the fields it refused
+  and why.
+
 ## 0.3.0 - 2026-12-02
 
 ### Added

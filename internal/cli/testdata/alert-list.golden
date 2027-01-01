@@ -1,0 +1,3 @@
+ID    NAME       RESOURCE        CONDITION                       STATE    VALUE   ENABLED
+ar-1  web-slow   app web         latency above 1.5 s for 10 min  FIRING   2.25 s  yes
+ar-2  disk-full  volume uploads  disk above 90% for 5 min        UNKNOWN  -       no

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -9,10 +10,63 @@ import (
 	"github.com/theorigamicorporation/rsodev-go/platform"
 )
 
-var bucketColumns = []string{"NAME", "S3 BUCKET", "OBJECTS", "SIZE", "CREATED"}
+var bucketColumns = []string{"NAME", "S3 BUCKET", "OBJECTS", "SIZE", "CREATED", "KEPT BY"}
 
 func bucketRow(b platform.Bucket) []string {
-	return []string{b.Name, b.Bucket, count(b.ObjectCount), bytesize(b.SizeBytes), when(deref(b.CreatedAt))}
+	objects, size, keeper := "unknown", "unknown", ""
+	if b.UsageKnown {
+		objects, size = count(b.ObjectCount), bytesize(b.SizeBytes)
+	}
+	if b.ManagedBy != nil {
+		keeper = "platform (" + *b.ManagedBy + ")"
+	}
+	return []string{b.Name, b.Bucket, objects, size, when(deref(b.CreatedAt)), keeper}
+}
+
+// bucketGrants parses buckets given as name, name:read or name:write.
+func bucketGrants(what string, texts []string) ([]platform.BucketGrant, error) {
+	grants := make([]platform.BucketGrant, 0, len(texts))
+	seen := map[string]bool{}
+	for _, text := range texts {
+		name, access, split := strings.Cut(text, ":")
+		grant := platform.BucketGrant{Name: name, Access: platform.BucketRead}
+		if split {
+			var err error
+			if grant.Access, err = oneOf("the access to a bucket", access, platform.BucketRead, platform.BucketWrite); err != nil {
+				return nil, err
+			}
+		}
+		if name == "" {
+			return nil, usagef("%s takes a bucket as name, name:read or name:write, got %q", what, text)
+		}
+		if seen[name] {
+			return nil, usagef("bucket %s was given twice", name)
+		}
+		seen[name] = true
+		grants = append(grants, grant)
+	}
+	return grants, nil
+}
+
+// bucketScope is how buckets and what may be done with them are shown.
+func bucketScope(grants []platform.BucketGrant) string {
+	parts := make([]string, 0, len(grants))
+	for _, g := range grants {
+		parts = append(parts, g.Name+":"+lower(g.Access))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// keyScope tells a key of every bucket (no list) from a limited one whose
+// buckets are all gone (an empty list).
+func keyScope(k platform.StorageKey) string {
+	switch {
+	case k.Scope == nil:
+		return "every bucket"
+	case len(k.Scope) == 0:
+		return "none (its buckets were deleted)"
+	}
+	return bucketScope(k.Scope)
 }
 
 var notificationColumns = []string{"ID", "BUCKET", "EVENTS", "KEYS", "TARGET", "DELIVERED", "DROPPED"}
@@ -30,7 +84,7 @@ func notificationRow(n platform.BucketNotification) []string {
 }
 
 func (a *app) bucketCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "bucket", Aliases: []string{"buckets"}, Short: "Manage object storage buckets, access keys and notifications"}
+	cmd := &cobra.Command{Use: "bucket", Aliases: []string{"buckets"}, Short: "Manage object storage buckets, their settings, access and notifications"}
 
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
@@ -49,20 +103,52 @@ func (a *app) bucketCommand() *cobra.Command {
 		}),
 	})
 
-	cmd.AddCommand(&cobra.Command{
+	var lock bool
+	var retention int
+	create := &cobra.Command{
 		Use:   "create <bucket>",
 		Short: "Create a bucket",
-		Args:  cobra.ExactArgs(1),
-		RunE: a.sdk(func(cmd *cobra.Command, client *platform.Client, args []string) error {
-			b, err := client.CreateBucket(cmd.Context(), args[0])
+		Long: `Create a bucket. S3 clients use the name shown as "S3 bucket", not the one
+given here.
+
+With --object-lock versions of its objects can be locked against deletion.
+That is decided now, for good: versioning then stays on, and the lock cannot
+be added or removed later. --retention-days locks each new object for that
+many days; until then neither it nor the bucket can be deleted, by anyone.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			days := cmd.Flags().Changed("retention-days")
+			if days && !lock {
+				return usagef("--retention-days only applies with --object-lock")
+			}
+			if days && (retention < 1 || retention > 365) {
+				return usagef("--retention-days is 1 to 365")
+			}
+			client, err := a.client(false)
+			if err != nil {
+				return err
+			}
+			var b *platform.Bucket
+			if lock {
+				var settings platform.BucketObjectLock
+				if days {
+					settings.DefaultRetentionDays = &retention
+				}
+				b, err = client.CreateBucketWithObjectLock(cmd.Context(), args[0], settings)
+			} else {
+				b, err = client.CreateBucket(cmd.Context(), args[0])
+			}
 			if err != nil {
 				return err
 			}
 			return a.print(cmd, output.View{Data: b, Fields: [][2]string{
 				{"Name", b.Name}, {"S3 bucket", b.Bucket}, {"Endpoint", b.Endpoint}, {"Region", b.Region},
 			}})
-		}),
-	})
+		},
+	}
+	create.Flags().BoolVar(&lock, "object-lock", false, "let versions be locked against deletion; cannot be changed later")
+	create.Flags().IntVar(&retention, "retention-days", 0, "with --object-lock: days each new object is locked, 1 to 365 (default: not locked)")
+	cmd.AddCommand(create)
 
 	cmd.AddCommand(a.deleteCommand("delete <bucket>", "Delete a bucket",
 		"Delete bucket %s?", "Deleted bucket %s.",
@@ -70,7 +156,7 @@ func (a *app) bucketCommand() *cobra.Command {
 			return client.DeleteBucket(cmd.Context(), args[0])
 		})))
 
-	cmd.AddCommand(a.bucketKeyCommand(), a.bucketNotificationCommand())
+	cmd.AddCommand(a.bucketSettingsCommand(), a.bucketUpdateCommand(), a.bucketAccessCommand(), a.bucketKeyCommand(), a.bucketNotificationCommand())
 	return cmd
 }
 
@@ -88,30 +174,57 @@ func (a *app) bucketKeyCommand() *cobra.Command {
 			}
 			rows := make([][]string, 0, len(keys))
 			for _, k := range keys {
-				rows = append(rows, []string{k.Name, k.AccessKeyID, when(deref(k.CreatedAt))})
+				rows = append(rows, []string{k.Name, k.AccessKeyID, keyScope(k), when(deref(k.CreatedAt))})
 			}
-			return a.print(cmd, output.View{Data: keys, Columns: []string{"NAME", "ACCESS KEY ID", "CREATED"}, Rows: rows, Empty: "No access keys yet."})
+			return a.print(cmd, output.View{Data: keys, Columns: []string{"NAME", "ACCESS KEY ID", "BUCKETS", "CREATED"}, Rows: rows, Empty: "No access keys yet."})
 		}),
 	})
 
-	cmd.AddCommand(&cobra.Command{
+	var buckets []string
+	create := &cobra.Command{
 		Use:   "create <name>",
 		Short: "Issue an S3 access key; its secret is shown once",
 		Long: `Issue an S3 access key for the tenant's buckets.
 
 The secret access key is printed once and cannot be read again. A key
-reaches every bucket of the tenant.`,
+reaches every bucket of the tenant, also those created later. --bucket limits
+it to the buckets named, each to read (the default) or to write:
+
+  rso bucket key create backup --bucket media --bucket uploads:write
+
+Apps, workers and scheduled jobs on the platform need no key at all: see
+"rso bucket access".`,
 		Args: cobra.ExactArgs(1),
-		RunE: a.sdk(func(cmd *cobra.Command, client *platform.Client, args []string) error {
-			k, err := client.CreateStorageKey(cmd.Context(), args[0])
+		RunE: func(cmd *cobra.Command, args []string) error {
+			limited := cmd.Flags().Changed("bucket")
+			grants, err := bucketGrants("--bucket", buckets)
 			if err != nil {
 				return err
 			}
+			client, err := a.client(false)
+			if err != nil {
+				return err
+			}
+			var k *platform.StorageKey
+			if limited {
+				k, err = client.CreateScopedStorageKey(cmd.Context(), args[0], grants)
+			} else {
+				k, err = client.CreateStorageKey(cmd.Context(), args[0])
+			}
+			if err != nil {
+				return err
+			}
+			if limited && k.Scope == nil {
+				// Never hand out a key that reaches more than was asked for.
+				return fmt.Errorf(`the platform did not limit access key %[1]s, so its secret is not shown: remove it with "rso bucket key delete %[1]s"`, k.Name)
+			}
 			return a.print(cmd, output.View{Data: k, Fields: [][2]string{
-				{"Name", k.Name}, {"Access key id", k.AccessKeyID}, {"Secret access key", k.SecretAccessKey},
+				{"Name", k.Name}, {"Access key id", k.AccessKeyID}, {"Secret access key", k.SecretAccessKey}, {"Buckets", keyScope(*k)},
 			}})
-		}),
-	})
+		},
+	}
+	create.Flags().StringArrayVar(&buckets, "bucket", nil, "limit the key to this bucket, as name, name:read or name:write (repeatable)")
+	cmd.AddCommand(create)
 
 	cmd.AddCommand(a.deleteCommand("delete <name>", "Revoke an S3 access key",
 		"Revoke access key %s? Clients using it stop working.", "Revoked access key %s.",

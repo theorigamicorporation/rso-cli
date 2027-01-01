@@ -1,0 +1,5 @@
+Workload:             app web
+Enabled:              yes
+Buckets:              media:read
+Last used:            2026-01-02 03:04
+Shares volumes with:  importer

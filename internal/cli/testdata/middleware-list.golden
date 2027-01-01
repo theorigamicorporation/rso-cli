@@ -1,2 +1,6 @@
 NAME       TYPE         SETTINGS
 strip-api  stripPrefix  /api
+office     ipAllowList  198.51.100.0/24
+slow       rateLimit    100 requests in 60 s, 20 at once
+safe       headers      response -Server, CORS for https://www.example.com, HSTS 31536000 s, frame options, nosniff
+small      compress     -

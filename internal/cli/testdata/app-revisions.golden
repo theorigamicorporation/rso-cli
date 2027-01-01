@@ -1,0 +1,5 @@
+REVISION   STATE   TRAFFIC  LATEST  CREATED           IMAGE                            MESSAGE
+web-00008  FAILED  0%       no      2026-01-02 03:04  registry.example.com/acme/web:8  The image cannot be pulled
+web-00007  READY   100%     yes     2026-01-02 03:04  registry.example.com/acme/web:7  -
+web-00006  READY   0%       no      2026-01-02 03:04  registry.example.com/acme/web:6  missing: secret db
+web-00005  READY   0%       no      2026-01-02 03:04  registry.example.com/acme/web:5  -

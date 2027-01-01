@@ -11,39 +11,8 @@ import (
 	"github.com/theorigamicorporation/rsodev-go/platform"
 )
 
-// quotaLabels names the resources the way people call them.
-var quotaLabels = map[string]string{ //nolint:gosec // resource names, not credentials
-	"vcpu": "vCPU", "ramGb": "Memory (GB)", "diskGb": "Disk (GB)", "vms": "Instances", "apps": "Apps",
-	"pgClusters": "PostgreSQL clusters", "buckets": "Buckets", "k8sClusters": "Kubernetes clusters",
-	"aiTokens": "AI tokens this month", "scheduledJobs": "Scheduled jobs", "queues": "Queues", "topics": "Topics",
-	"webhooks": "Webhooks", "scheduledMessages": "Scheduled messages",
-}
-
-func (a *app) quotaCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "quota",
-		Short: "Show what the tenant uses against its limits",
-		Args:  cobra.NoArgs,
-		RunE: a.sdk(func(cmd *cobra.Command, client *platform.Client, _ []string) error {
-			quota, err := client.Quota(cmd.Context())
-			if err != nil {
-				return err
-			}
-			rows := make([][]string, 0, len(quota))
-			for _, q := range quota {
-				percent := ""
-				if q.Limit > 0 {
-					percent = fmt.Sprintf("%.0f%%", q.Used/q.Limit*100)
-				}
-				rows = append(rows, []string{first(quotaLabels[q.Name], q.Name), count(q.Used), count(q.Limit), percent})
-			}
-			return a.print(cmd, output.View{Data: quota, Columns: []string{"RESOURCE", "USED", "LIMIT", "USE"}, Rows: rows})
-		}),
-	}
-}
-
 func (a *app) aiCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "ai", Short: "AI models: list them and ask one a question"}
+	cmd := &cobra.Command{Use: "ai", Short: "AI models: list them, ask one a question, manage API keys and limits"}
 
 	cmd.AddCommand(&cobra.Command{
 		Use:   "models",
@@ -125,6 +94,8 @@ the inference host before the answer starts.`,
 	chat.Flags().StringVar(&model, "model", "", "model to ask")
 	chat.Flags().StringVar(&system, "system", "", "instructions for the model")
 	cmd.AddCommand(chat)
+
+	cmd.AddCommand(a.aiKeyCommand(), a.aiLimitCommand())
 	return cmd
 }
 

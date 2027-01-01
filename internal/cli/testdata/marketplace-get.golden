@@ -1,0 +1,14 @@
+ID:             ab12cd34
+Name:           acme-files
+App:            files
+Version:        4.2
+Plan:           team
+State:          ACTIVE
+Health:         READY
+Message:        -
+URL:            https://acme-files.apps.example.com
+Own domains:    files.example.org
+Administrator:  ada@example.com
+Storage:        1.0 GiB of 100.0 GiB
+Users:          7
+Created:        2026-01-02 03:04

@@ -1,0 +1,3 @@
+ID    QUOTA   FROM  ASKED  GRANTED  STATUS    REQUESTED         REASON              NOTE
+qc-2  queues  60    100    -        PENDING   2026-01-02 03:04  one queue per shop  -
+qc-1  vcpu    8     64     16       APPROVED  2026-01-02 03:04  more builds         16 for now

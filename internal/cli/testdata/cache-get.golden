@@ -1,0 +1,14 @@
+Name:           sessions
+Status:         READY
+Message:        It can be used.
+Version:        9.1.5
+Memory:         256 MB, 115 MB usable
+CPU:            0.25
+Eviction:       allkeys-lru
+Data kept:      no, a restart empties it
+Host:           sessions.tenant.example
+Port:           6379
+Username:       default
+Secret:         sessions-cache (url: the whole URL, password: the password)
+Created:        2026-01-02 03:04
+Memory in use:  12.2 MB

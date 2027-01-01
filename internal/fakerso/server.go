@@ -1,7 +1,7 @@
 // Package fakerso is an in-memory stand-in for the RSO cloud API, for tests:
 // the identity provider's token and device endpoints, the GraphQL endpoint
 // and the REST data routes. It keeps real state for queues, topics,
-// subscriptions, scheduled jobs and tenants, and answers the rest from
+// subscriptions, scheduled jobs, apps, workers and tenants, and answers the rest from
 // fixtures a test can replace.
 package fakerso
 
@@ -28,7 +28,8 @@ const (
 	TenantB        = "22222222-2222-4222-8222-222222222222"
 )
 
-// Call is one GraphQL operation the server received.
+// Call is one GraphQL operation the server received. Field is the root field,
+// also where the request gives it another name.
 type Call struct {
 	Field     string
 	Variables map[string]any
@@ -73,6 +74,7 @@ type Server struct {
 	subs     []map[string]any
 	jobs     map[string]map[string]any
 	apps     map[string]map[string]any
+	workers  map[string]map[string]any
 
 	tenants []*tenant
 	// TenantSetupPolls is how many status questions a new tenant answers
@@ -95,6 +97,7 @@ func New() *Server {
 		topics:   map[string]map[string]any{},
 		jobs:     map[string]map[string]any{},
 		apps:     map[string]map[string]any{},
+		workers:  map[string]map[string]any{},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/token/", s.token)
@@ -247,7 +250,8 @@ func (s *Server) authorized(r *http.Request) bool {
 	return s.valid[token]
 }
 
-var rootField = regexp.MustCompile(`^\s*(?:query|mutation)?[^{]*\{\s*(\w+)`)
+// rootField matches "field" and "alias: field".
+var rootField = regexp.MustCompile(`^\s*(?:query|mutation)?[^{]*\{\s*(\w+)(?:\s*:\s*(\w+))?`)
 
 func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 	fail := func(status int, code, message string) {
@@ -271,7 +275,10 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, "GRAPHQL_VALIDATION_FAILED", "no root field")
 		return
 	}
-	field := match[1]
+	answer, field := match[1], match[1]
+	if match[2] != "" {
+		field = match[2]
+	}
 	s.mu.Lock()
 	s.calls = append(s.calls, Call{Field: field, Variables: request.Variables, Tenant: r.Header.Get("X-Tenant"), Region: r.Header.Get("X-Region")})
 	handler := s.handlers[field]
@@ -289,7 +296,7 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"errors": []map[string]any{{"message": failure.Message, "extensions": extensions}}})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{field: value}})
+	writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{answer: value}})
 }
 
 // data serves the queue data routes: publish to a queue or topic, receive.

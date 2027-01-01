@@ -1,5 +1,5 @@
-RESOURCE              USED     LIMIT    USE
-vCPU                  4        16       25%
-Apps                  1        20       5%
-Queues                2        20       10%
-AI tokens this month  1250000  5000000  25%
+RESOURCE              USED     LIMIT    USE  AT ONCE UP TO   KEY
+vCPU                  4        16       25%  32              vcpu
+Apps                  1        20       5%   40              apps
+Queues                2        60       3%   needs approval  queues
+AI tokens this month  1250000  5000000  25%  needs approval  aiTokens
