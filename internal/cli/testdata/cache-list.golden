@@ -1,0 +1,3 @@
+NAME      STATUS  VERSION  MEMORY  USABLE  EVICTION     DATA KEPT  CREATED
+carts     READY   9.1.5    512 MB  153 MB  allkeys-lru  yes        2026-01-02 03:04
+sessions  READY   9.1.5    256 MB  115 MB  allkeys-lru  no         2026-01-02 03:04

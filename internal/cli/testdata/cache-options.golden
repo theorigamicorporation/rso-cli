@@ -1,0 +1,5 @@
+MEMORY  CPU   USABLE  USABLE WITH DATA KEPT  SMALLEST DISK
+256 MB  0.25  115 MB  76 MB                  1 GB
+512 MB  0.25  230 MB  153 MB                 2 GB
+Versions: 9 (9.1.5) by default, 8 (8.1.9).
+Eviction policies: allkeys-lru, noeviction (allkeys-lru by default).
