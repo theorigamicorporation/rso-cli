@@ -1,5 +1,7 @@
 package fakerso
 
+import "encoding/json"
+
 // page wraps a list the way the paged list operations answer.
 func page(items ...map[string]any) map[string]any {
 	return map[string]any{"total": len(items), "items": items}
@@ -19,6 +21,19 @@ func echo(defaults map[string]any) Handler {
 	}
 }
 
+// clone is a deep copy of what came as JSON.
+func clone(value map[string]any) map[string]any {
+	raw, _ := json.Marshal(value)
+	out := map[string]any{}
+	_ = json.Unmarshal(raw, &out)
+	return out
+}
+
+// containerOf is the container of an app.
+func containerOf(app map[string]any) map[string]any {
+	return app["template"].(map[string]any)["spec"].(map[string]any)["containers"].([]any)[0].(map[string]any)
+}
+
 // resources registers apps, instances, databases, registries, networking,
 // DNS and access.
 func (s *Server) resources() {
@@ -27,10 +42,13 @@ func (s *Server) resources() {
 	// Apps keep state, so a deploy can tell a new app from a new revision.
 	s.apps["web"] = map[string]any{
 		"name": "web", "creationTimestamp": created, "metadata": map[string]any{"labels": []any{}, "annotations": []any{}},
-		"status": map[string]any{"url": "https://web.apps.example.com", "latestReadyRevisionName": "web-00007", "lastUpdatedTimestamp": "2026-01-03T10:00:00Z"},
+		"visibility": "PRIVATE", "traffic": []any{map[string]any{"revisionName": nil, "percent": 100}},
+		"status": map[string]any{"url": nil, "internalUrl": "http://web.tenant.example", "latestReadyRevisionName": "web-00007", "lastUpdatedTimestamp": "2026-01-03T10:00:00Z"},
 		"template": map[string]any{"spec": map[string]any{"containers": []any{map[string]any{
 			"image": "registry.example.com/acme/web:1.0", "ports": []any{map[string]any{"containerPort": 8080}},
-			"env": []any{map[string]any{"name": "LOG_LEVEL", "value": "info"}},
+			"env":     []any{map[string]any{"name": "LOG_LEVEL", "value": "info"}},
+			"command": []any{"/web"}, "args": []any{"--serve"}, "livenessProbe": nil,
+			"readinessProbe": map[string]any{"type": "HTTP", "path": "/healthz", "port": 8081, "periodSeconds": 10},
 		}}}},
 	}
 	s.Handle("apps", func(map[string]any) (any, *Error) {
@@ -50,11 +68,26 @@ func (s *Server) resources() {
 	save := func(v map[string]any) (any, *Error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		in := input(v)
+		// A copy: what is filled in below must not show as sent.
+		in := clone(input(v))
 		name, _ := in["name"].(string)
-		app := map[string]any{"name": name, "creationTimestamp": created, "metadata": map[string]any{},
+		app := map[string]any{"name": name, "creationTimestamp": created, "metadata": map[string]any{}, "visibility": "PUBLIC",
+			"traffic":  []any{map[string]any{"revisionName": nil, "percent": 100}},
 			"status":   map[string]any{"url": "https://" + name + ".apps.example.com", "latestReadyRevisionName": name + "-00001", "lastUpdatedTimestamp": created},
 			"template": in["template"]}
+		if before, ok := s.apps[name]; ok {
+			// What an update says nothing of stays as it is.
+			app["visibility"], app["traffic"], app["status"] = before["visibility"], before["traffic"], before["status"]
+			container, old := containerOf(app), containerOf(before)
+			for _, key := range []string{"command", "args", "readinessProbe", "livenessProbe"} {
+				if _, said := container[key]; !said {
+					container[key] = old[key]
+				}
+			}
+		}
+		if visibility, ok := in["visibility"]; ok {
+			app["visibility"] = visibility
+		}
 		s.apps[name] = app
 		return app, nil
 	}
@@ -86,8 +119,9 @@ func (s *Server) resources() {
 	}
 
 	postgres := map[string]any{"name": "orders", "creationTimestamp": created,
-		"spec":   map[string]any{"instances": 2, "storage": map[string]any{"size": "20Gi"}, "resources": nil},
-		"status": map[string]any{"phase": "healthy", "url": "postgresql://orders-rw:5432", "instances": 2, "readyInstances": 2}}
+		"spec":      map[string]any{"instances": 2, "storage": map[string]any{"size": "20Gi"}, "resources": nil},
+		"endpoints": map[string]any{"host": "orders-rw.tenant.example", "readOnlyHost": "orders-ro.tenant.example", "port": 5432},
+		"status":    map[string]any{"phase": "healthy", "url": "postgresql://orders-rw:5432", "instances": 2, "readyInstances": 2, "version": "18.7"}}
 	s.Fixed("postgresClustersByCluster", map[string]any{"items": []map[string]any{postgres}})
 	s.Fixed("postgresClusterByCluster", postgres)
 	s.Handle("createPostgresCluster", func(v map[string]any) (any, *Error) {
@@ -145,11 +179,18 @@ func (s *Server) resources() {
 	s.Fixed("deleteIngressRoute", true)
 
 	middleware := map[string]any{"name": "strip-api", "type": "stripPrefix", "redirectRegex": nil, "redirectScheme": nil, "stripPrefix": map[string]any{"prefixes": []string{"/api"}}}
-	s.Fixed("middlewares", page(middleware))
+	security := map[string]any{"hstsSeconds": 31536000, "hstsIncludeSubdomains": false, "hstsPreload": false, "frameOptions": "DENY", "contentTypeNosniff": true}
+	s.Fixed("middlewares", page(middleware,
+		map[string]any{"name": "office", "type": "ipAllowList", "ipAllowList": map[string]any{"sourceRanges": []string{"198.51.100.0/24"}}},
+		map[string]any{"name": "slow", "type": "rateLimit", "rateLimit": map[string]any{"average": 100, "periodSeconds": 60, "burst": 20}},
+		map[string]any{"name": "safe", "type": "headers", "headers": map[string]any{"request": []any{}, "security": security,
+			"response": []any{map[string]any{"name": "Server", "value": ""}}, "cors": map[string]any{"allowOrigins": []string{"https://www.example.com"}}}},
+		map[string]any{"name": "small", "type": "compress", "compress": nil}))
 	s.Fixed("middleware", middleware)
 	s.Handle("createMiddleware", func(v map[string]any) (any, *Error) {
 		in := input(v)
-		return map[string]any{"name": in["name"], "type": in["type"], "redirectRegex": in["redirectRegex"], "redirectScheme": in["redirectScheme"], "stripPrefix": in["stripPrefix"]}, nil
+		return map[string]any{"name": in["name"], "type": in["type"], "redirectRegex": in["redirectRegex"], "redirectScheme": in["redirectScheme"], "stripPrefix": in["stripPrefix"],
+			"ipAllowList": in["ipAllowList"], "rateLimit": in["rateLimit"], "headers": in["headers"], "compress": in["compress"]}, nil
 	})
 	s.Fixed("deleteMiddleware", true)
 

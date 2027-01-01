@@ -1,20 +1,20 @@
-- automaticUpTo: null
-  defaultLimit: 0
+- automaticUpTo: 32
+  defaultLimit: 16
   limit: 16
   name: vcpu
   used: 4
-- automaticUpTo: null
-  defaultLimit: 0
+- automaticUpTo: 40
+  defaultLimit: 20
   limit: 20
   name: apps
   used: 1
-- automaticUpTo: null
-  defaultLimit: 0
-  limit: 20
+- automaticUpTo: 40
+  defaultLimit: 20
+  limit: 60
   name: queues
   used: 2
 - automaticUpTo: null
-  defaultLimit: 0
+  defaultLimit: 5000000
   limit: 5000000
   name: aiTokens
   used: 1250000

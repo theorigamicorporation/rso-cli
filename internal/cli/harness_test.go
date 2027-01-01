@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"flag"
 	"io"
 	"os"
@@ -126,6 +127,62 @@ func (h *harness) wantCode(r result, code int) {
 	if r.code != code {
 		h.t.Fatalf("exit code %d, want %d\nstdout: %s\nstderr: %s", r.code, code, r.stdout, r.stderr)
 	}
+}
+
+// input is the input of the last call of a mutation.
+func (h *harness) input(field string) map[string]any {
+	h.t.Helper()
+	call, called := h.api.LastCall(field)
+	if !called {
+		h.t.Fatalf("%s was not called", field)
+	}
+	in, _ := call.Variables["input"].(map[string]any)
+	return in
+}
+
+// variables are the variables of the last call of a field, as JSON.
+func (h *harness) variables(field string) string {
+	h.t.Helper()
+	call, called := h.api.LastCall(field)
+	if !called {
+		h.t.Fatalf("%s was not called", field)
+	}
+	return wire(h.t, call.Variables)
+}
+
+// refused runs a command that has to ask first: without a terminal and
+// without --yes it exits with a usage error and changes nothing.
+func (h *harness) refused(field string, args ...string) {
+	h.t.Helper()
+	before := h.count(field)
+	r := h.run(args...)
+	h.wantCode(r, 2)
+	contains(h.t, r.stderr, "--yes")
+	if h.count(field) != before {
+		h.t.Errorf("rso %s called %s without a confirmation", strings.Join(args, " "), field)
+	}
+}
+
+func (h *harness) count(field string) int {
+	n := 0
+	for _, call := range h.api.Calls() {
+		if call.Field == field {
+			n++
+		}
+	}
+	return n
+}
+
+// wire is a value as JSON, with sorted keys.
+func wire(t *testing.T, v any) string {
+	t.Helper()
+	var out bytes.Buffer
+	encoder := json.NewEncoder(&out)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(v); err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(out.String())
 }
 
 func contains(t *testing.T, text, want string) {

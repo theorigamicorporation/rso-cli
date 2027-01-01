@@ -1,2 +1,6 @@
 NAME       TYPE         SETTINGS
 strip-api  stripPrefix  /api
+office     ipAllowList  -
+slow       rateLimit    -
+safe       headers      -
+small      compress     -
