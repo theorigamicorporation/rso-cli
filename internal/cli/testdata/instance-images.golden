@@ -1,0 +1,3 @@
+ID    NAME       STATUS     SIZE     CREATED           DESCRIPTION
+9001  web-base   AVAILABLE  20 GiB   2026-01-02 03:04  with everything installed
+9002  half-made  CREATING   unknown  -                 -

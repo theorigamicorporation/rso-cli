@@ -129,21 +129,29 @@ func (a *app) instanceCommand() *cobra.Command {
 	})
 
 	var in platform.CreateInstanceInput
-	var description string
+	var description, image string
 	var noWait bool
 	create := &cobra.Command{
-		Use:   "create <name> --template <template>",
-		Short: "Create an instance from a template",
+		Use:   "create <name> (--template <template> | --image <image>)",
+		Short: "Create an instance from a template or an image",
 		Long: `Create a virtual machine instance from a template (see "rso instance
-templates"). SSH keys of the tenant's key store are put on it with --ssh-key
+templates"), or from an image of your own, by name or id (see "rso instance
+image"). SSH keys of the tenant's key store are put on it with --ssh-key
 (see "rso ssh-key list").
 
 The command waits until the instance exists; --no-wait returns at once with
 the id of the background task.`,
 		Args: cobra.ExactArgs(1),
 		RunE: a.sdk(func(cmd *cobra.Command, client *platform.Client, args []string) error {
-			if in.Template == "" {
-				return usagef(`--template is required: see "rso instance templates"`)
+			if (in.Template == "") == (image == "") {
+				return usagef(`give either --template (see "rso instance templates") or --image (see "rso instance image list")`)
+			}
+			if image != "" {
+				found, err := findImage(cmd.Context(), client, image)
+				if err != nil {
+					return err
+				}
+				in.ImageID = found.ID
 			}
 			in.Name = args[0]
 			if description != "" {
@@ -166,9 +174,10 @@ the id of the background task.`,
 	}
 	flags := create.Flags()
 	flags.StringVar(&in.Template, "template", "", "template to create the instance from")
+	flags.StringVar(&image, "image", "", "image of yours to create the instance from, by name or id")
 	flags.IntVar(&in.CPUs, "cpus", 2, "number of virtual CPUs")
 	flags.IntVar(&in.MemoryMB, "memory", 2048, "memory in MB")
-	flags.IntVar(&in.RootDiskGB, "disk", 0, "size of the root disk in GB (default: the template's)")
+	flags.IntVar(&in.RootDiskGB, "disk", 0, "size of the root disk in GB (default: that of the template or image)")
 	flags.StringSliceVar(&in.SSHKeyIDs, "ssh-key", nil, "id of a key in the tenant's key store (repeatable)")
 	flags.StringVar(&description, "description", "", "what the instance is for")
 	flags.BoolVar(&noWait, "no-wait", false, "return at once with the id of the background task")
@@ -185,6 +194,8 @@ the id of the background task.`,
 			return client.RebootInstance(ctx, id)
 		}),
 	)
+
+	cmd.AddCommand(a.instanceFirewallCommand(), a.instanceDiskCommand(), a.instanceBackupScheduleCommand(), a.instanceSnapshotCommand(), a.instanceImageCommand())
 
 	cmd.AddCommand(a.deleteCommand("delete <instance>", "Delete an instance and its disks",
 		"Delete instance %s and its disks?", "Deleted instance %s.",

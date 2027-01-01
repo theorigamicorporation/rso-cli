@@ -1,0 +1,5 @@
+INSTANCE  DEVICE   SIZE     STATE      NAME
+4101      scsi0    20 GiB   boot disk  disk-4101-scsi0
+4101      scsi1    20 GiB   attached   disk-4101-scsi1
+4101      unused0  20 GiB   detached   disk-4101-unused0
+4102      unused0  unknown  detached   disk-4102-unused0
