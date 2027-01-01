@@ -1,8 +1,14 @@
-Name:         web
-URL:          -
-Revision:     web-00007
-Ready:        yes
-Updated:      2026-01-03 10:00
-Image:        registry.example.com/acme/web:1.0
-Port:         8080
-Environment:  LOG_LEVEL
+Name:              web
+Visibility:        private
+URL:               -
+Internal address:  http://web.tenant.example
+Revision:          web-00007
+Traffic:           100% latest
+Ready:             yes
+Updated:           2026-01-03 10:00
+Image:             registry.example.com/acme/web:1.0
+Command:           /web
+Args:              --serve
+Port:              8080
+Environment:       LOG_LEVEL
+Readiness check:   http /healthz, port 8081, period 10
