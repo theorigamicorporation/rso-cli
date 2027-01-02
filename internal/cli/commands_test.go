@@ -292,7 +292,7 @@ func TestExpose(t *testing.T) {
 
 	out := h.ok("expose", "Shop.Example.org", "--to", "198.51.100.10:8080")
 	contains(t, out.stdout, "http://198.51.100.10:8080")
-	contains(t, out.stderr, "Point shop.example.org at edge.example.net")
+	contains(t, out.stderr, "point shop.example.org at edge.example.net")
 	call, _ := h.api.LastCall("exposeHost")
 	in := call.Variables["input"].(map[string]any)
 	target := in["target"].(map[string]any)
@@ -324,6 +324,24 @@ func TestExpose(t *testing.T) {
 	if value, present := call.Variables["input"].(map[string]any)["basicAuth"]; !present || value != nil {
 		t.Errorf("--no-basic-auth must send a null: %v", call.Variables)
 	}
+
+	r := h.ok("expose", "www.example.org", "--app", "web")
+	contains(t, r.stdout, "app web")
+	contains(t, r.stderr, "point www.example.org at edge.example.net and at nothing else")
+	call, _ = h.api.LastCall("exposeHost")
+	if got := wire(t, call.Variables["input"]); got != `{"host":"www.example.org","target":{"app":"web"}}` {
+		t.Errorf("exposeHost for an app: %s", got)
+	}
+	h.wantCode(h.run("expose", "www.example.org", "--app", "web", "--to", "198.51.100.10:80"), 2)
+	h.wantCode(h.run("expose", "www.example.org", "--app", "web", "--scheme", "https"), 2)
+	h.wantCode(h.run("expose", "www.example.org", "--app", "web", "--insecure-skip-verify"), 2)
+	h.api.Fixed("exposure", map[string]any{"host": "www.example.org", "status": "PENDING", "waitingForDns": true, "pendingReason": nil, "dnsTarget": []string{"edge.example.net"},
+		"target": map[string]any{"app": "web", "address": "web.apps.example.net", "port": 443, "scheme": "HTTPS", "insecureSkipVerify": false}})
+	shown := h.ok("exposure", "get", "www.example.org").stdout
+	contains(t, shown, "app web")
+	contains(t, shown, "point www.example.org at edge.example.net")
+	h.api.Fixed("exposure", map[string]any{"host": "www.example.org", "status": "PENDING", "waitingForDns": false, "pendingReason": "Give the sign-in again"})
+	contains(t, h.ok("exposure", "get", "www.example.org").stdout, "Give the sign-in again")
 
 	h.wantCode(h.run("expose", "shop.example.org"), 2)
 	h.wantCode(h.run("expose", "shop.example.org", "--to", "198.51.100.10"), 2)
