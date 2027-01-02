@@ -113,7 +113,7 @@ func (s *Server) resources() {
 	s.Fixed("instance", instance)
 	s.Fixed("instanceTemplates", map[string]any{"items": []map[string]any{{"id": "901", "name": "ubuntu-26.04", "description": "Ubuntu 26.04 LTS"}}})
 	s.Fixed("createInstance", "task-1")
-	s.Fixed("taskProgress", nil)
+	s.Fixed("taskProgress", map[string]any{"taskId": "task-1", "status": "COMPLETED", "progress": 100})
 	for _, field := range []string{"startInstance", "stopInstance", "rebootInstance", "deleteInstance"} {
 		s.Fixed(field, true)
 	}

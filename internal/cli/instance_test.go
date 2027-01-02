@@ -65,6 +65,10 @@ func TestInstanceDisks(t *testing.T) {
 	h.api.Fixed("volumes", fakerso.InstanceDisks())
 	h.golden("instance-disk-list", h.ok("instance", "disk", "list").stdout)
 	absent(t, h.ok("instance", "disk", "list", "build-1").stdout, "4102")
+	// They are not volumes of apps.
+	volumes := h.ok("volume", "list").stdout
+	contains(t, volumes, "uploads")
+	absent(t, volumes, "disk-")
 
 	h.ok("instance", "disk", "attach", "build-1", "--size", "50")
 	if got := wire(t, h.input("attachInstanceVolume")); got != `{"sizeGb":50,"vmid":4101}` {
@@ -154,6 +158,11 @@ func TestInstanceSnapshots(t *testing.T) {
 	r = h.run("instance", "snapshot", "create", "build-1", "s1", "--wait", "--timeout", "30ms")
 	h.wantCode(r, 1)
 	contains(t, r.stderr, "still working on it after 30ms")
+	h.api.Fixed("taskProgress", nil)
+	r = h.run("instance", "snapshot", "create", "build-1", "s1", "--wait")
+	h.wantCode(r, 1)
+	contains(t, r.stderr, "whether it was done is not known")
+	absent(t, r.stderr, "Took snapshot")
 
 	h.api.Fixed("instanceSnapshots", map[string]any{"limit": 0, "items": []any{}})
 	h.wantCode(h.run("instance", "snapshot", "list", "build-1"), 8)
