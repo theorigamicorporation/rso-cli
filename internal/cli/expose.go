@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -19,6 +20,9 @@ func exposureTarget(e platform.Exposure) string {
 	if e.Target == nil {
 		return "(platform)"
 	}
+	if e.Target.App != "" {
+		return "app " + e.Target.App
+	}
 	return strings.ToLower(e.Target.Scheme) + "://" + net.JoinHostPort(e.Target.Address, strconv.Itoa(e.Target.Port))
 }
 
@@ -33,10 +37,25 @@ func exposureRow(e platform.Exposure) []string {
 	return []string{e.Host, e.Status, exposureTarget(e), strings.ToLower(e.TLS), exposureDNS(e), when(e.UpdatedAt)}
 }
 
+// dnsAdvice says what the owner of a host has to do in its DNS.
+func dnsAdvice(e *platform.Exposure) string {
+	after := "sees it by itself and then obtains the certificate"
+	if e.TLS == platform.ExposureTLSNone {
+		after = "sees it by itself"
+	}
+	return fmt.Sprintf("point %s at %s and at nothing else, without a proxy in front; the platform %s", e.Host, strings.Join(e.DNSTarget, ", "), after)
+}
+
 func (a *app) printExposure(cmd *cobra.Command, e *platform.Exposure) error {
 	fields := [][2]string{
 		{"Host", e.Host}, {"Namespace", e.Namespace}, {"Status", e.Status}, {"Target", exposureTarget(*e)}, {"TLS", strings.ToLower(e.TLS)},
 		{"DNS managed", yesNo(e.DNSManaged)},
+	}
+	if e.PendingReason != nil {
+		fields = append(fields, [2]string{"Not active because", *e.PendingReason})
+	}
+	if e.WaitingForDNS {
+		fields = append(fields, [2]string{"Waiting for DNS", "yes: " + dnsAdvice(e)})
 	}
 	if len(e.DNSTarget) > 0 {
 		fields = append(fields, [2]string{"Point the host at", strings.Join(e.DNSTarget, ", ")})
@@ -48,7 +67,7 @@ func (a *app) printExposure(cmd *cobra.Command, e *platform.Exposure) error {
 		}
 		fields = append(fields, [2]string{"Domain", *e.Domain}, [2]string{"Domain verified", verified})
 	}
-	if e.Target != nil && e.Target.Scheme == platform.ExposureHTTPS && e.Target.InsecureSkipVerify != nil {
+	if e.Target != nil && e.Target.App == "" && e.Target.Scheme == platform.ExposureHTTPS && e.Target.InsecureSkipVerify != nil {
 		checked := "checked"
 		if *e.Target.InsecureSkipVerify {
 			checked = "not checked"
@@ -97,20 +116,23 @@ func exposeTarget(to, scheme string) (platform.ExposureTarget, error) {
 }
 
 func (a *app) exposeCommand() *cobra.Command {
-	var to, scheme, tls, user, namespace string
+	var to, toApp, scheme, tls, user, namespace string
 	var noAuth, skipVerify bool
 	cmd := &cobra.Command{
-		Use:   "expose <hostname> --to <address>:<port>",
-		Short: "Publish a hostname and send its traffic to an address in the tenant's network (preview)",
+		Use:   "expose <hostname> (--app <app> | --to <address>:<port>)",
+		Short: "Publish a hostname and send its traffic to an app or an address in the tenant's network (preview)",
 		Long: `Publish a hostname: the platform routes it to the target, obtains its
 certificate and, in a domain it manages, keeps its DNS record. Running the
 command again changes where the host goes.
 
+  rso expose www.example.com --app web
   rso expose shop.example.com --to 198.51.100.10:8080
   rso expose shop.example.com --to https://198.51.100.10:8443 --insecure-skip-verify
 
-The target is an address in the tenant's own private network, such as its
-load balancer. The hostname is under the tenant's platform domain or under a
+With --app the host is another name of a public app, which keeps its own URL.
+The app finds its own name in the Host header and the one the visitor used in
+X-Forwarded-Host. With --to the target is an address in the tenant's own
+private network, such as its load balancer. The hostname is under the tenant's platform domain or under a
 domain of your own that is verified (see "rso domain").
 
   --insecure-skip-verify
@@ -127,12 +149,19 @@ domain of your own that is verified (see "rso domain").
   printf '%s' "$PASSWORD" | rso expose shop.example.com --to 198.51.100.10:8080 --basic-auth-user ada` + previewNote,
 		Args: cobra.ExactArgs(1),
 		RunE: a.sdk(func(cmd *cobra.Command, client *platform.Client, args []string) error {
-			if to == "" {
-				return usagef("--to is required: the <address>:<port> the host's traffic goes to")
+			if (to == "") == (toApp == "") {
+				return usagef("give one of --app, the app the host is for, and --to, the <address>:<port> its traffic goes to")
 			}
-			target, err := exposeTarget(to, scheme)
-			if err != nil {
-				return err
+			target := platform.ExposureTarget{App: toApp}
+			if toApp != "" {
+				if scheme != "" || cmd.Flags().Changed("insecure-skip-verify") {
+					return usagef("--scheme and --insecure-skip-verify are for --to, not for --app")
+				}
+			} else {
+				var err error
+				if target, err = exposeTarget(to, scheme); err != nil {
+					return err
+				}
 			}
 			if cmd.Flags().Changed("insecure-skip-verify") {
 				if target.Scheme != platform.ExposureHTTPS {
@@ -168,12 +197,13 @@ domain of your own that is verified (see "rso domain").
 			if err != nil {
 				return err
 			}
-			if !e.DNSManaged && len(e.DNSTarget) > 0 {
-				a.note(cmd, "Point %s at %s in the DNS of its domain.", e.Host, strings.Join(e.DNSTarget, ", "))
+			if !e.DNSManaged && len(e.DNSTarget) > 0 && e.Status != platform.ExposureActive {
+				a.note(cmd, "In the DNS of its domain, %s. \"rso exposure get %s\" shows how far it is.", dnsAdvice(e), e.Host)
 			}
 			return a.print(cmd, output.View{Data: e, Columns: exposureColumns, Rows: [][]string{exposureRow(*e)}})
 		}),
 	}
+	cmd.Flags().StringVar(&toApp, "app", "", "the public app the host is for")
 	cmd.Flags().StringVar(&to, "to", "", "where the traffic goes: <address>:<port>, optionally with http:// or https:// in front")
 	cmd.Flags().StringVar(&scheme, "scheme", "", "how the platform talks to the target: http (default) or https")
 	cmd.Flags().BoolVar(&skipVerify, "insecure-skip-verify", false, "https targets: do not check the certificate the target presents")

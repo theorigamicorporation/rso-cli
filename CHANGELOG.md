@@ -6,6 +6,12 @@ All notable changes are listed here. The format follows
 
 ## Unreleased
 
+### Added
+
+- `rso expose <hostname> --app <app>` publishes an app under another name, also
+  one of your own domain. `rso exposure get` shows when a host waits for its
+  DNS, and why one is not active.
+
 ## 0.4.1 - 2027-01-02
 
 ### Fixed
