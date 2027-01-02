@@ -365,6 +365,9 @@ func (a *app) waitForTask(ctx context.Context, client *platform.Client, task str
 	waiting, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	_, err := client.WaitForTask(waiting, task, interval)
+	if errors.Is(err, platform.ErrTaskUnknown) {
+		return fmt.Errorf("the platform no longer knows task %s, so whether it was done is not known: look at the instance before you run this again", task)
+	}
 	if ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("the platform is still working on it after %s (task %s)", timeout, task)
 	}

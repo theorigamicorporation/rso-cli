@@ -6,6 +6,16 @@ All notable changes are listed here. The format follows
 
 ## Unreleased
 
+## 0.4.1 - 2027-01-02
+
+### Fixed
+
+- `--wait` on snapshots and images, and `rso instance create`, no longer report
+  success when the platform has lost the task: the command fails and says that
+  the outcome is not known.
+- `rso volume list` no longer shows the disks of instances; `rso instance disk
+  list` does.
+
 ## 0.4.0 - 2027-01-01
 
 ### Added
