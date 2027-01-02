@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## Unreleased
 
+## 0.4.1 - 2027-01-02
+
 ### Fixed
 
 - `--wait` on snapshots and images, and `rso instance create`, no longer report
